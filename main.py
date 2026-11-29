@@ -14,6 +14,7 @@ from expert_system import (
     fuzzify,
     RULES,
     ACADEMIC_REFERENCES,
+    CF_CALIBRATION_METADATA,
     infer,
     run_test_cases,
     run_unit_tests,
@@ -38,7 +39,7 @@ app = FastAPI(
     title="Sistem Pakar Saham Indonesia (IHSG & LQ45)",
     description=(
         "Sistem Pakar Rekomendasi BUY vs SELL Saham Indonesia Berbasis Perbandingan Sentimen "
-        "Headline vs Isi Berita (Bilingual FiGAS: Indonesia & Reuters) dan Certainty Factor MYCIN"
+        "Headline vs Isi Berita (FiGAS Bahasa Indonesia) dan Certainty Factor MYCIN"
     ),
     version="2.0.0",
 )
@@ -106,6 +107,20 @@ async def live_stock_analyze(req: LiveStockRequest):
     stock_info = fetch_stock_indicators(norm_tk, period="2y")
     raw_articles = fetch_live_news_for_ticker(norm_tk, max_articles=req.max_articles)
 
+    news_status = "ok" if len(raw_articles) > 0 else "empty_rss_fallback"
+    warnings: List[str] = []
+    if stock_info.get("status") != "ok":
+        warnings.append(
+            f"Peringatan Harga: Data yfinance untuk {norm_tk} gagal diambil ({stock_info.get('error', 'gangguan jaringan')}); "
+            "indikator teknikal sementara memakai nilai cadangan."
+        )
+    if len(raw_articles) == 0:
+        warnings.append(
+            f"Peringatan Berita: Feed RSS (Bing News, CNBC Indonesia, Antara, Detik Finance) tidak mengembalikan artikel terkini untuk {norm_tk}. "
+            "Keputusan di bawah hanya mengandalkan indikator teknikal yfinance (MA-20, RSI-14, Volatilitas) tanpa sinyal berita."
+        )
+    news_warning = " ".join(warnings)
+
     raw_facts = make_facts(
         headlines=raw_articles,
         trend=stock_info["trend"],
@@ -149,6 +164,10 @@ async def live_stock_analyze(req: LiveStockRequest):
             "sent_headline_only": raw_facts["sent_headline_only"],
             "sent_effective": raw_facts["sent_effective"],
         },
+        "news_status": news_status,
+        "news_warning": news_warning,
+        "articles_count": len(raw_articles),
+        "news_provenance": "RSS Live (Bing News, CNBC Indonesia, Antara Ekonomi, Detik Finance) + Ekstraksi Isi Artikel & Sindikasi Reuters",
         "numeric_facts": numeric_clean,
         "linguistic_facts": linguistic_facts,
         "fired_rules": fired,
@@ -227,6 +246,7 @@ async def get_rules():
         "rules": rules_data,
         "total": len(rules_data),
         "references": ACADEMIC_REFERENCES,
+        "cf_calibration": CF_CALIBRATION_METADATA,
     }
 
 
@@ -263,7 +283,11 @@ async def get_benchmarks(ticker: Optional[str] = None):
         records = [r for r in records if r["ticker"] == norm_t]
 
     return {
-        "period": dataset_2y.get("period", "2024-11-19 s/d 2026-11-19"),
+        "period": dataset_2y.get("period", "2025-01-03 s/d 2026-11-23"),
+        "is_synthetic_news": dataset_2y.get("is_synthetic_news", False),
+        "news_provenance": dataset_2y.get("news_provenance", ""),
+        "train_samples": dataset_2y.get("train_samples", 0),
+        "test_samples": dataset_2y.get("test_samples", 0),
         "overall_metrics": OVERALL_METRICS,
         "per_ticker_summary": PER_TICKER_SUMMARY,
         "model_comparison": MODEL_COMPARISON,

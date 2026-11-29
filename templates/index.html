@@ -170,8 +170,15 @@
         </p>
       </div>
 
+      <!-- Live News Provenance & Empty-RSS Warning Banner -->
+      <div id="live-news-warning-banner" class="hidden rounded-lg bg-[#FBF3DB] dark:bg-[rgba(140,94,0,0.22)] border border-[#F5E6B8] dark:border-[#6E4B00] px-4 py-3 text-xs text-[#8C5E00] dark:text-[#E2B653] font-mono"></div>
+
       <!-- Live Stock Dashboard Content -->
       <div id="live-dashboard-content" class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#6E6D6A] dark:text-[#9E9D99]">
+          <span id="live-news-provenance">Sumber Berita: RSS Live (Bing News, CNBC Indonesia, Antara Ekonomi, Detik Finance) + Ekstraksi Isi Artikel &amp; Sindikasi Reuters</span>
+          <span id="live-articles-count-badge" class="px-2 py-0.5 rounded bg-[#F0EFEA] dark:bg-[#1E222A] border border-[#EAEAEA] dark:border-[#2A2E38]">0 Artikel Dianalisis</span>
+        </div>
 
         <!-- TOP ROW: Stock Market Profile + 60-Day Chart vs Recommendation Decision -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -721,7 +728,7 @@
               Knowledge Base (14 Aturan Pakar IF–THEN: Murni BUY vs SELL)
             </h2>
             <p class="text-xs text-[#6E6D6A] dark:text-[#9E9D99] mt-0.5 font-serif italic">
-              Setiap aturan wajib memiliki rujukan literatur/pakar ([1] s/d [8]) dan alasan ekonomi yang jelas (Reason to Buy / Reason to Sell).
+              Setiap aturan wajib memiliki rujukan literatur akademik &amp; buku investasi saham ([1] s/d [14]) serta alasan ekonomi yang jelas (Reason to Buy / Reason to Sell).
             </p>
           </div>
           <!-- Filter Buttons -->
@@ -730,6 +737,11 @@
             <button onclick="filterRules('BUY', this)" class="rule-filter-btn px-2.5 py-0.5 rounded text-[#2B6434] hover:bg-white/50">BUY (7)</button>
             <button onclick="filterRules('SELL', this)" class="rule-filter-btn px-2.5 py-0.5 rounded text-[#9F2F2D] hover:bg-white/50">SELL (7)</button>
           </div>
+        </div>
+
+        <!-- CF Calibration Provenance Banner -->
+        <div id="cf-calibration-banner" class="p-3 rounded border border-[#EAEAEA] dark:border-[#22262E] bg-[#FBFBFA] dark:bg-[#1A1E26] text-[11px] font-mono text-[#6E6D6A] dark:text-[#A8A7A3]">
+          Kalibrasi Bobot CF MYCIN: Empirical Laplace-Smoothed Precision pada split latih kronologis (tanpa kebocoran data uji).
         </div>
 
         <!-- Rules Table -->
@@ -751,14 +763,14 @@
         </div>
       </div>
 
-      <!-- Academic References Catalog ([1] to [8] All Explicitly Cited!) -->
+      <!-- Academic References Catalog ([1] to [14] Papers + Stock Investing Books) -->
       <div class="rounded-lg bg-white dark:bg-[#14171D] border border-[#EAEAEA] dark:border-[#22262E] p-6 space-y-4">
         <div>
           <h3 class="text-sm font-semibold text-[#121212] dark:text-white font-mono uppercase">
-            Daftar Pustaka &amp; Pemetaan Sitasi Akademik ([1] s/d [8])
+            Daftar Pustaka &amp; Pemetaan Sitasi Akademik + Buku Saham ([1] s/d [14])
           </h3>
           <p class="text-xs text-[#6E6D6A] dark:text-[#9E9D99] font-serif italic">
-            Menjawab masukan Dosen 2: Seluruh referensi [1] hingga [8] dikutip secara eksplisit pada aturan Knowledge Base dan metodologi sistem.
+            Seluruh referensi jurnal ilmiah ([1]&ndash;[7]) dan buku pakar investasi/teknikal saham ([8]&ndash;[14]: Murphy, Wilder, Graham, O'Neil, Ellen May, Desmond Wira, Ryan Filbert) dikutip secara eksplisit pada aturan Knowledge Base.
           </p>
         </div>
         <div id="references-list-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
@@ -772,19 +784,23 @@
       <div class="rounded-lg bg-white dark:bg-[#14171D] border border-[#EAEAEA] dark:border-[#22262E] p-6 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#EAEAEA] dark:border-[#22262E] pb-4">
           <div>
-            <span class="text-[11px] font-mono uppercase tracking-wider text-[#2B6434] dark:text-[#88C493] block">
-              Evaluasi Historis 2 Tahun Terakhir (2024&ndash;2026) &bull; Harga Asli yfinance (t vs t+1)
+            <span id="eval-provenance-badge" class="text-[11px] font-mono uppercase tracking-wider text-[#2B6434] dark:text-[#88C493] block">
+              Evaluasi Historis 2 Tahun (2025&ndash;2026) &bull; Berita Riil Ter-Scrape + Harga Asli yfinance (t vs t+1)
             </span>
             <h2 class="text-base font-semibold text-[#121212] dark:text-white mt-0.5">
               Pembuktian Akurasi Prediksi Sistem Pakar terhadap Pergerakan Harga Saham Asli Keesokan Harinya
             </h2>
+            <p id="eval-provenance-note" class="text-[11px] text-[#6E6D6A] dark:text-[#9E9D99] font-serif italic mt-0.5"></p>
           </div>
-          <div class="flex items-center space-x-3 font-mono text-xs">
+          <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
             <div class="px-3 py-1.5 rounded bg-[#FDEBEC] dark:bg-[#2A1718] text-[#9F2F2D] dark:text-[#E68583] border border-[#F9D2D4]">
-              Headline Saja: <strong id="eval-kpi-head">41.5%</strong>
+              Headline Saja (All): <strong id="eval-kpi-head">-</strong>
             </div>
             <div class="px-3 py-1.5 rounded bg-[#EDF3EC] dark:bg-[#17281B] text-[#2B6434] dark:text-[#88C493] border border-[#D2E3D1]">
-              Headline + Isi Berita: <strong id="eval-kpi-full">62.1%</strong>
+              Headline + Isi (All): <strong id="eval-kpi-full">-</strong>
+            </div>
+            <div class="px-3 py-1.5 rounded bg-[#FBFBFA] dark:bg-[#1A1E26] text-[#121212] dark:text-white border border-[#EAEAEA] dark:border-[#2E333D]">
+              Out-of-Sample Test: <strong id="eval-kpi-test-head">-</strong> &rarr; <strong id="eval-kpi-test-full">-</strong>
             </div>
           </div>
         </div>
@@ -792,10 +808,13 @@
         <!-- Model Comparison Cards -->
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4" id="models-comparison-cards"></div>
 
+        <!-- Confusion Matrix Summary -->
+        <div id="eval-confusion-matrix" class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2"></div>
+
         <!-- Per-Ticker Accuracy Breakdown Table -->
         <div class="pt-4 border-t border-[#EAEAEA] dark:border-[#22262E] space-y-3">
           <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-[#121212] dark:text-white">
-            Rincian Akurasi per Saham Indonesia (Rentang 2 Tahun: Nov 2024 &ndash; Nov 2026)
+            Rincian Akurasi per Saham Indonesia (Rentang 2 Tahun: Jan 2025 &ndash; Nov 2026)
           </h3>
           <div class="overflow-x-auto border border-[#EAEAEA] dark:border-[#22262E] rounded">
             <table class="w-full text-left text-xs">

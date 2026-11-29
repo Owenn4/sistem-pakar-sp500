@@ -34,7 +34,7 @@ def asp_level(x: float, t: float = 0.035) -> str:
 
 
 def trend_level(x: float) -> str:
-    """Fuzzifikasi jarak harga terhadap Moving Average 20 hari (MA-20)."""
+    """Fuzzifikasi jarak harga terhadap Moving Average 20 hari (MA-20) menurut Murphy (1999) & Wira (2015)."""
     if x <= -0.045:
         return 'oversold'
     if x <= -0.012:
@@ -47,7 +47,7 @@ def trend_level(x: float) -> str:
 
 
 def rsi_level(rsi: float) -> str:
-    """Fuzzifikasi Relative Strength Index (RSI-14) menurut Murphy (1999)."""
+    """Fuzzifikasi Relative Strength Index (RSI-14) menurut Wilder (1978), Murphy (1999), & Wira (2015)."""
     if rsi <= 35.0:
         return 'oversold'
     if rsi <= 46.0:
@@ -59,7 +59,7 @@ def rsi_level(rsi: float) -> str:
     return 'neutral'
 
 
-def delta_level(x: float, t: float = 0.025) -> str:
+def delta_level(x: float, t: float = 0.03) -> str:
     return 'improving' if x >= t else 'deteriorating' if x <= -t else 'stable'
 
 
@@ -72,31 +72,32 @@ def fear_level(x: float, t: float = 0.15) -> str:
 
 
 def credibility_level(clickbait_ratio: float, avg_discrepancy: float) -> str:
-    if clickbait_ratio >= 0.35 or avg_discrepancy >= 0.22:
+    """Klasifikasi kredibilitas berita terkalibrasi pada distribusi korpus berita finansial Indonesia."""
+    if clickbait_ratio >= 0.35 or avg_discrepancy >= 0.45:
         return 'clickbait_heavy'
-    if clickbait_ratio <= 0.15 and avg_discrepancy <= 0.12:
+    if clickbait_ratio <= 0.15 and avg_discrepancy <= 0.25:
         return 'high_verified'
     return 'moderate'
 
 
 def fuzzify(f: Dict[str, Any]) -> Dict[str, str]:
-    """Memetakan metrik kuantitatif hasil ekstraksi berita & harga ke label linguistik."""
+    """Memetakan metrik kuantitatif hasil ekstraksi berita & harga ke label linguistik terkalibrasi."""
     return {
-        'sent': level(f.get('sent_effective', f.get('sent_ma3', 0.0))),
-        'sent_head': level(f.get('sent_headline_only', 0.0)),
-        'delta': delta_level(f.get('sent_delta', 0.0)),
+        'sent': level(f.get('sent_effective', f.get('sent_ma3', 0.0)), vneg=-0.18, neg=-0.02, pos=0.22, vpos=0.36),
+        'sent_head': level(f.get('sent_headline_only', 0.0), vneg=-0.14, neg=-0.02, pos=0.06, vpos=0.15),
+        'delta': delta_level(f.get('sent_delta', 0.0), t=0.03),
         'trend': trend_level(f.get('trend', 0.0)),
         'rsi': rsi_level(f.get('rsi', 50.0)),
         'vol': vol_level(f.get('vol', 0.010)),
         'fear': fear_level(f.get('fear', 0.0)),
         'credibility': credibility_level(f.get('clickbait_ratio', 0.0), f.get('avg_discrepancy', 0.0)),
         'mon': asp_level(f.get('a_monetary', 0.0), 0.035),
-        'rupiah': asp_level(f.get('a_rupiah_fx', 0.0), 0.035),
-        'fin': asp_level(f.get('a_financial', 0.0), 0.035),
+        'rupiah': asp_level(f.get('a_rupiah_fx', 0.0), 0.06),
+        'fin': asp_level(f.get('a_financial', 0.0), 0.10),
         'infl': asp_level(f.get('a_inflation', 0.0), 0.035),
-        'comm': asp_level(f.get('a_commodity_sector', 0.0), 0.035),
-        'econ': asp_level(f.get('econ', 0.0), 0.030),
-        'mkt': asp_level(f.get('a_market', 0.0), 0.035),
+        'comm': asp_level(f.get('a_commodity_sector', 0.0), 0.05),
+        'econ': asp_level(f.get('econ', 0.0), 0.05),
+        'mkt': asp_level(f.get('a_market', 0.0), 0.05),
         'volume': 'low' if f.get('n', 0) <= 2 else 'high' if f.get('n', 0) >= 10 else 'normal',
     }
 

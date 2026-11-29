@@ -9,6 +9,7 @@ Catatan perbaikan sesuai masukan dosen pada Laporan UTS:
    (tidak hanya muncul di tabel aturan / daftar pustaka).
 """
 
+import os
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -793,5 +794,6 @@ for r in refs:
     run = para.add_run(r)
     set_font(run, size=12)
 
-doc.save(r"c:\sistem-pakar-sp500\docs\Laporan_Akhir_UAS_Sistem_Pakar.docx")
-print("OK - docx generated")
+output_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Laporan_Akhir_UAS_Sistem_Pakar.docx")
+doc.save(output_path)
+print(f"OK - docx generated at {output_path}")

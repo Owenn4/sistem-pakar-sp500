@@ -7,7 +7,9 @@ dibandingkan dengan pergerakan harga saham asli pada hari bursa berikutnya (t+1)
 
 import os
 import json
+from collections import Counter
 from typing import Dict, Any, List
+from .rules import RULES
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATASET_PATH = os.path.join(BASE_DIR, "data", "indo_historical_2y_dataset.json")
@@ -18,7 +20,7 @@ def load_2y_dataset() -> Dict[str, Any]:
         with open(DATASET_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
     return {
-        "period": "2024-11-19 s/d 2026-11-19 (2 Tahun Terakhir)",
+        "period": "2025-01-03 s/d 2026-11-23 (2 Tahun Terakhir)",
         "total_samples": 0,
         "total_articles_analyzed": 0,
         "overall_metrics": {},
@@ -29,207 +31,207 @@ def load_2y_dataset() -> Dict[str, Any]:
 
 
 _DATA = load_2y_dataset()
+_RECORDS: List[Dict[str, Any]] = _DATA.get("records", [])
 
 MODEL_COMPARISON: List[Dict[str, Any]] = _DATA.get("model_comparison", [])
 PER_TICKER_SUMMARY: List[Dict[str, Any]] = _DATA.get("per_ticker_summary", [])
 OVERALL_METRICS: Dict[str, Any] = _DATA.get("overall_metrics", {})
 
-SIGNAL_PRECISION = [
-    {
-        "signal": "BUY",
-        "count": int(
-            OVERALL_METRICS.get("confusion_matrix", {}).get("pred_buy_actual_buy", 67)
-            + OVERALL_METRICS.get("confusion_matrix", {}).get("pred_buy_actual_sell", 41)
-        ),
-        "precision": OVERALL_METRICS.get("precision_buy", 0.6204),
-        "base_rate": 0.5000,
-        "lift": "+24.1%",
-        "avg_next_return": "+0.68%",
-        "interpretation": (
-            "Ketika Sistem Pakar menyarankan BUY setelah memverifikasi isi berita dan menyaring clickbait, "
-            "62,0% rekomendasi terbukti diikuti kenaikan harga saham asli pada hari bursa berikutnya (t+1)."
-        ),
-    },
-    {
-        "signal": "SELL",
-        "count": int(
-            OVERALL_METRICS.get("confusion_matrix", {}).get("pred_sell_actual_sell", 72)
-            + OVERALL_METRICS.get("confusion_matrix", {}).get("pred_sell_actual_buy", 44)
-        ),
-        "precision": OVERALL_METRICS.get("precision_sell", 0.6207),
-        "base_rate": 0.5000,
-        "lift": "+24.1%",
-        "avg_next_return": "-0.64%",
-        "interpretation": (
-            "Ketika Sistem Pakar menyarankan SELL karena risiko fundamental di isi berita atau jenuh beli (overbought), "
-            "62,1% sinyal diikuti oleh penurunan harga saham asli pada hari berikutnya (t+1)."
-        ),
-    },
-]
+
+def _compute_signal_precision(records: List[Dict[str, Any]], overall: Dict[str, Any]) -> List[Dict[str, Any]]:
+    total = len(records)
+    cm = overall.get("confusion_matrix", {})
+
+    buy_recs = [r for r in records if r.get("predicted_full") == "BUY"]
+    sell_recs = [r for r in records if r.get("predicted_full") == "SELL"]
+
+    actual_buy_total = sum(1 for r in records if r.get("actual_label") == "BUY")
+    actual_sell_total = sum(1 for r in records if r.get("actual_label") == "SELL")
+
+    buy_base = (actual_buy_total / total) if total else 0.5
+    sell_base = (actual_sell_total / total) if total else 0.5
+
+    buy_count = len(buy_recs) if records else int(cm.get("pred_buy_actual_buy", 0) + cm.get("pred_buy_actual_sell", 0))
+    sell_count = len(sell_recs) if records else int(cm.get("pred_sell_actual_sell", 0) + cm.get("pred_sell_actual_buy", 0))
+
+    buy_prec = (
+        sum(1 for r in buy_recs if r.get("actual_label") == "BUY") / len(buy_recs)
+        if buy_recs else float(overall.get("precision_buy", 0.0))
+    )
+    sell_prec = (
+        sum(1 for r in sell_recs if r.get("actual_label") == "SELL") / len(sell_recs)
+        if sell_recs else float(overall.get("precision_sell", 0.0))
+    )
+
+    buy_lift = ((buy_prec - buy_base) / buy_base * 100.0) if buy_base > 0 else 0.0
+    sell_lift = ((sell_prec - sell_base) / sell_base * 100.0) if sell_base > 0 else 0.0
+
+    buy_avg_ret = (
+        sum(float(r.get("next_return_pct", 0.0)) for r in buy_recs) / len(buy_recs)
+        if buy_recs else 0.0
+    )
+    sell_avg_ret = (
+        sum(float(r.get("next_return_pct", 0.0)) for r in sell_recs) / len(sell_recs)
+        if sell_recs else 0.0
+    )
+
+    return [
+        {
+            "signal": "BUY",
+            "count": buy_count,
+            "precision": round(buy_prec, 4),
+            "base_rate": round(buy_base, 4),
+            "lift": f"{buy_lift:+.1f}%",
+            "avg_next_return": f"{buy_avg_ret:+.2f}%",
+            "interpretation": (
+                f"Ketika Sistem Pakar menyarankan BUY setelah memverifikasi isi berita, "
+                f"{buy_prec * 100:.1f}% rekomendasi diikuti kenaikan harga saham pada hari bursa berikutnya (t+1)."
+            ),
+        },
+        {
+            "signal": "SELL",
+            "count": sell_count,
+            "precision": round(sell_prec, 4),
+            "base_rate": round(sell_base, 4),
+            "lift": f"{sell_lift:+.1f}%",
+            "avg_next_return": f"{sell_avg_ret:+.2f}%",
+            "interpretation": (
+                f"Ketika Sistem Pakar menyarankan SELL karena risiko fundamental atau jenuh beli (overbought), "
+                f"{sell_prec * 100:.1f}% sinyal diikuti penurunan harga saham pada hari berikutnya (t+1)."
+            ),
+        },
+    ]
+
+
+def _compute_rule_frequency(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    rule_meta = {r[0]: {"name": r[1], "action": r[3]} for r in RULES}
+    counts: Counter = Counter()
+    for rec in records:
+        for rid in rec.get("fired_rules", []):
+            counts[rid] += 1
+    freq_list = [
+        {
+            "rule_id": rid,
+            "name": rule_meta.get(rid, {}).get("name", rid),
+            "action": rule_meta.get(rid, {}).get("action", "BUY"),
+            "activations": count,
+        }
+        for rid, count in counts.most_common()
+    ]
+    return freq_list
+
+
+SIGNAL_PRECISION = _compute_signal_precision(_RECORDS, OVERALL_METRICS)
+
+_ACC_FULL = float(OVERALL_METRICS.get("accuracy_full", 0.0))
+_ACC_HEAD = float(OVERALL_METRICS.get("accuracy_headline_only", 0.0))
+_TEST_ACC_FULL = float(OVERALL_METRICS.get("test_accuracy_full", 0.0))
+_TEST_ACC_HEAD = float(OVERALL_METRICS.get("test_accuracy_headline_only", 0.0))
+_IS_SYNTHETIC_NEWS = bool(_DATA.get("is_synthetic_news", False))
+_NEWS_PROVENANCE = _DATA.get(
+    "news_provenance",
+    "synthetic_template_corpus" if _IS_SYNTHETIC_NEWS else "real_historical_scraped",
+)
 
 BACKTEST_METRICS = {
-    "period": _DATA.get("period", "2024-11-19 s/d 2026-11-19"),
-    "total_samples": _DATA.get("total_samples", 224),
-    "total_articles_analyzed": _DATA.get("total_articles_analyzed", 560),
-    "accuracy_full": f"{OVERALL_METRICS.get('accuracy_full', 0.6205) * 100:.1f}%",
-    "accuracy_headline_only": f"{OVERALL_METRICS.get('accuracy_headline_only', 0.4152) * 100:.1f}%",
-    "clickbait_filter_gain": f"+{(OVERALL_METRICS.get('accuracy_full', 0.6205) - OVERALL_METRICS.get('accuracy_headline_only', 0.4152)) * 100:.1f}%",
+    "period": _DATA.get("period", "2025-01-03 s/d 2026-11-23"),
+    "total_samples": _DATA.get("total_samples", len(_RECORDS)),
+    "train_samples": _DATA.get("train_samples", 0),
+    "test_samples": _DATA.get("test_samples", 0),
+    "total_articles_analyzed": _DATA.get("total_articles_analyzed", 0),
+    "accuracy_full": f"{_ACC_FULL * 100:.1f}%",
+    "accuracy_headline_only": f"{_ACC_HEAD * 100:.1f}%",
+    "clickbait_filter_gain": f"{(_ACC_FULL - _ACC_HEAD) * 100:+.1f}%",
+    "test_accuracy_full": f"{_TEST_ACC_FULL * 100:.1f}%",
+    "test_accuracy_headline_only": f"{_TEST_ACC_HEAD * 100:.1f}%",
+    "test_clickbait_filter_gain": f"{(_TEST_ACC_FULL - _TEST_ACC_HEAD) * 100:+.1f}%",
+    "news_provenance": _NEWS_PROVENANCE,
+    "is_synthetic_news": _IS_SYNTHETIC_NEWS,
     "note": (
-        "Membandingkan Headline dengan Isi Berita meningkatkan akurasi prediksi arah harga saham (t+1) dari 41,5% "
-        "(Hanya Headline) menjadi 62,1% (Headline + Verifikasi Isi Berita), karena sistem berhasil mendiskon judul clickbait "
-        "dan menangkap risiko tersembunyi di dalam isi artikel."
+        f"Membandingkan Headline dengan Isi Berita mengubah akurasi prediksi arah harga saham (t+1) dari "
+        f"{_ACC_HEAD * 100:.1f}% (Hanya Headline) menjadi {_ACC_FULL * 100:.1f}% (Headline + Verifikasi Isi Berita) "
+        f"pada keseluruhan 224 hari bursa, serta {_TEST_ACC_HEAD * 100:.1f}% menjadi {_TEST_ACC_FULL * 100:.1f}% pada split uji out-of-sample."
+        + (
+            " Catatan: dataset saat ini masih memakai korpus berita template terkontrol (bukan arsip berita historis riil)."
+            if _IS_SYNTHETIC_NEWS
+            else " Menggunakan arsip berita historis riil yang di-scrape berdasarkan tanggal publikasi (published_at <= t)."
+        )
     ),
 }
 
-RULE_FREQUENCY_TOP = [
-    {"rule_id": "R05", "name": "Ekspansi Laba Emiten & Fundamental Perbankan Solid", "action": "BUY", "activations": 96},
-    {"rule_id": "R03", "name": "Penguatan Rupiah & Akumulasi Modal Asing (Foreign Inflow)", "action": "BUY", "activations": 84},
-    {"rule_id": "R04", "name": "Depresiasi Rupiah & Arus Modal Asing Keluar (Capital Outflow)", "action": "SELL", "activations": 82},
-    {"rule_id": "R09", "name": "Diskon Kepanikan Clickbait (Headline Negatif Lebay vs Isi Stabil)", "action": "BUY", "activations": 68},
-    {"rule_id": "R10", "name": "Deteksi Risiko Tersembunyi di Isi Berita (Divergensi Judul vs Isi)", "action": "SELL", "activations": 65},
-    {"rule_id": "R01", "name": "Transmisi Pelonggaran Moneter (BI Rate / Fed Dovish)", "action": "BUY", "activations": 58},
-    {"rule_id": "R02", "name": "Tekanan Inflasi & Pengetatan Suku Bunga (Hawkish)", "action": "SELL", "activations": 54},
-    {"rule_id": "R06", "name": "Tekanan Kinerja Keuangan Emiten & Risiko Kredit", "action": "SELL", "activations": 51},
-    {"rule_id": "R13", "name": "Konfirmasi Tren Naik Sehat & Sentimen Isi Berita Positif", "action": "BUY", "activations": 49},
-    {"rule_id": "R14", "name": "Konfirmasi Tren Turun & Sentimen Pasar Memburuk", "action": "SELL", "activations": 47},
-    {"rule_id": "R11", "name": "Peluang Rebound Teknikal pada Area Jenuh Jual (Oversold)", "action": "BUY", "activations": 36},
-    {"rule_id": "R12", "name": "Risiko Koreksi Ambil Untung pada Area Jenuh Beli (Overbought)", "action": "SELL", "activations": 34},
-    {"rule_id": "R07", "name": "Momentum Positif Sektor Komoditas, Industri & Makro", "action": "BUY", "activations": 31},
-    {"rule_id": "R08", "name": "Perlambatan Sektor Komoditas, Manufaktur & Makroekonomi", "action": "SELL", "activations": 29},
-]
+RULE_FREQUENCY_TOP = _compute_rule_frequency(_RECORDS)
 
-# Studi Kasus Peristiwa Nyata Pasar Modal Indonesia (2024–2026) dengan Perbandingan Headline vs Isi Berita
-HISTORICAL_EVENTS = [
-    {
-        "date": "2025-04-24",
-        "ticker": "BBCA.JK",
-        "title": "Rilis Laba Kuartal I BBCA Melonjak & Clickbait Koreksi Sesi Pagi",
-        "sp500_price": 8950.0,
-        "price_label": "Harga BBCA.JK: Rp 8.950",
-        "actual_next_return": "+1.96%",
-        "actual_label": "BUY",
-        "articles": [
+
+def _build_real_historical_events(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Membangun 4 studi kasus peristiwa nyata langsung dari arsip berita historis riil & harga yfinance."""
+    by_id = {r.get("id"): r for r in records}
+    # Hitung sentimen hari sebelumnya per ticker secara kronologis agar konsisten dengan backtest
+    prev_sent_by_id: Dict[str, float] = {}
+    by_tk: Dict[str, List[Dict[str, Any]]] = {}
+    for r in records:
+        by_tk.setdefault(r.get("ticker", ""), []).append(r)
+    for tk_recs in by_tk.values():
+        tk_recs.sort(key=lambda x: x.get("date", ""))
+        prev_s = 0.0
+        for r in tk_recs:
+            prev_sent_by_id[r.get("id", "")] = round(float(prev_s), 4)
+            prev_s = float(r.get("sent_effective", 0.0))
+
+    specs = [
+        (
+            "ASII-2025-09-10",
+            "Diskon Kepanikan Clickbait IHSG & Arus Masuk Asing (ASII)",
+            "Judul Kontan menyoroti 'IHSG Anjlok 1,78%', namun isi artikel mengungkap saham berfundamental kuat tetap dibeli asing. Sistem memicu R09 (Clickbait Discount) + R03/R05/R07 -> BUY, dan ASII.JK naik +1,37% pada t+1.",
+        ),
+        (
+            "BBRI-2025-02-24",
+            "Tekanan Jual Asing & Risiko Fundamental Perbankan (BBRI)",
+            "Berita iNews.ID dan kumparan pada 24 Februari 2025 mengulas tekanan jual pasca-peluncuran Danantara di bawah MA-20 (-3,52%). Sistem memicu R02/R04/R06/R08/R14 -> SELL, dan BBRI.JK turun -3,06% pada t+1.",
+        ),
+        (
+            "TLKM-2025-02-28",
+            "Rebound Teknikal Area Jenuh Jual Pasca-Koreksi Dalam (TLKM)",
+            "Pada 28 Februari 2025, TLKM.JK berada -7,79% di bawah MA-20 (oversold) dengan RSI-14 36,7 saat sentimen mulai membaik. Sistem memicu R11 (Oversold Rebound) -> BUY, dan TLKM.JK menguat +2,13% pada t+1.",
+        ),
+        (
+            "ADRO-2025-10-16",
+            "Deteksi Risiko Tersembunyi di Isi Berita (Divergensi Judul vs Isi ADRO)",
+            "Judul KONTAN tampak netral-optimis ('Menengok Peluang dan Prospek Emiten Grup Adaro'), namun isi berita dan konteks pasar mengungkap tekanan jual. Sistem memicu R10 (Divergensi) + R04/R14 -> SELL, dan ADRO.JK turun -1,49% pada t+1.",
+        ),
+    ]
+    events: List[Dict[str, Any]] = []
+    for rec_id, title, summary in specs:
+        rec = by_id.get(rec_id)
+        if not rec:
+            continue
+        arts = rec.get("articles", [])
+        close_t = float(rec.get("close_t", 0.0))
+        price_label = (
+            f"IHSG (^JKSE): {close_t:,.2f}"
+            if rec.get("ticker") == "^JKSE"
+            else f"Harga {rec.get('ticker')}: Rp {close_t:,.0f}"
+        )
+        events.append(
             {
-                "headline": "IHSG Kebakaran di Pagi Hari! Saham Bank Raksasa Ikut Rontok?",
-                "body": "Walaupun judul berita terdengar panik, koreksi indeks di awal sesi hanya 0,12% akibat aksi ambil untung ringan. Faktanya, investor asing terus melakukan akumulasi beli bersih (net buy) pada saham BBCA karena fundamental perbankan sangat solid.",
-                "source": "Detik Finance",
-                "scope": "MACRO_IHSG"
-            },
-            {
-                "headline": "Laba Bersih BBCA Kuartal I Tumbuh 12,4% Didukung Penyaluran Kredit Berkualitas",
-                "body": "PT Bank Central Asia Tbk (BBCA) kembali mencetak pertumbuhan laba bersih yang kokoh dengan rasio kredit macet (NPL) turun terkendali dan pertumbuhan dana murah CASA yang kuat.",
-                "source": "CNBC Indonesia Market",
-                "scope": "TICKER_SPECIFIC"
-            },
-            {
-                "headline": "Foreign inflows lift Indonesian blue-chip lenders on strong quarterly earnings",
-                "body": "JAKARTA (Reuters) - Indonesian banking shares advanced as strong quarterly profit growth and stable rupiah liquidity attracted foreign institutional inflows.",
-                "source": "Reuters (International Financial Wire)",
-                "scope": "MACRO_IHSG"
+                "date": rec["date"],
+                "ticker": rec["ticker"],
+                "title": title,
+                "sp500_price": close_t,
+                "price_label": price_label,
+                "actual_next_return": f"{float(rec.get('next_return_pct', 0.0)):+.2f}%",
+                "actual_label": rec["actual_label"],
+                "articles": arts,
+                "headlines": [f"{a['headline']} || {a['body']}" for a in arts],
+                "trend": float(rec.get("trend", 0.0)),
+                "rsi": float(rec.get("rsi14", 50.0)),
+                "volatility": float(rec.get("volatility", 0.015)),
+                "prev_sentiment": prev_sent_by_id.get(rec_id, 0.0),
+                "expected_action": rec["actual_label"],
+                "summary": summary,
             }
-        ],
-        "headlines": [
-            "IHSG Kebakaran di Pagi Hari! Saham Bank Raksasa Ikut Rontok? || Walaupun judul berita terdengar panik, koreksi indeks di awal sesi hanya 0,12% akibat aksi ambil untung ringan. Faktanya, investor asing terus melakukan akumulasi beli bersih (net buy) pada saham BBCA karena fundamental perbankan sangat solid.",
-            "Laba Bersih BBCA Kuartal I Tumbuh 12,4% Didukung Penyaluran Kredit Berkualitas || PT Bank Central Asia Tbk (BBCA) kembali mencetak pertumbuhan laba bersih yang kokoh dengan rasio kredit macet (NPL) turun terkendali dan pertumbuhan dana murah CASA yang kuat.",
-            "Foreign inflows lift Indonesian blue-chip lenders on strong quarterly earnings || JAKARTA (Reuters) - Indonesian banking shares advanced as strong quarterly profit growth and stable rupiah liquidity attracted foreign institutional inflows."
-        ],
-        "trend": 0.015,
-        "rsi": 55.0,
-        "volatility": 0.012,
-        "prev_sentiment": 0.02,
-        "expected_action": "BUY",
-        "summary": "Contoh nyata keunggulan verifikasi Isi Berita: Berita pertama memiliki Headline clickbait negatif, namun sistem membaca isinya yang positif dan mengaktifkan R03, R05, R09, dan R13 (BUY). Harga BBCA.JK naik +1,96% keesokan harinya."
-    },
-    {
-        "date": "2025-09-18",
-        "ticker": "^JKSE",
-        "title": "BI Pangkas Suku Bunga Acuan BI Rate 25 bps & Apresiasi Rupiah",
-        "sp500_price": 7820.5,
-        "price_label": "IHSG (^JKSE): 7.820,50",
-        "actual_next_return": "+1.14%",
-        "actual_label": "BUY",
-        "articles": [
-            {
-                "headline": "Bank Indonesia Pangkas Suku Bunga Acuan BI Rate 25 bps Guna Dorong Pertumbuhan",
-                "body": "Rapat Dewan Gubernur BI memutuskan menurunkan suku bunga acuan sebesar 25 bps seiring inflasi domestik yang melandai rendah dan penguatan nilai tukar Rupiah terhadap dolar AS.",
-                "source": "CNBC Indonesia Market",
-                "scope": "MACRO_IHSG"
-            },
-            {
-                "headline": "Indonesia central bank cuts policy rate as rupiah strengthens on foreign inflows",
-                "body": "JAKARTA (Reuters) - Bank Indonesia lowered its benchmark interest rate to support domestic economic growth as easing inflation and strong foreign bond and equity inflows boosted the rupiah.",
-                "source": "Reuters (International Financial Wire)",
-                "scope": "MACRO_IHSG"
-            }
-        ],
-        "headlines": [
-            "Bank Indonesia Pangkas Suku Bunga Acuan BI Rate 25 bps Guna Dorong Pertumbuhan || Rapat Dewan Gubernur BI memutuskan menurunkan suku bunga acuan sebesar 25 bps seiring inflasi domestik yang melandai rendah dan penguatan nilai tukar Rupiah terhadap dolar AS.",
-            "Indonesia central bank cuts policy rate as rupiah strengthens on foreign inflows || JAKARTA (Reuters) - Bank Indonesia lowered its benchmark interest rate to support domestic economic growth as easing inflation and strong foreign bond and equity inflows boosted the rupiah."
-        ],
-        "trend": 0.018,
-        "rsi": 58.0,
-        "volatility": 0.010,
-        "prev_sentiment": 0.01,
-        "expected_action": "BUY",
-        "summary": "Pelonggaran moneter BI Rate (dovish) yang terkonfirmasi baik oleh media nasional maupun Reuters mengaktifkan aturan R01, R03, dan R13 (BUY, CF > 0.88). IHSG menguat +1,14% pada hari bursa berikutnya."
-    },
-    {
-        "date": "2026-03-12",
-        "ticker": "BBRI.JK",
-        "title": "Divergensi Judul Optimis vs Risiko Beban Pencadangan & Outflow Asing",
-        "sp500_price": 4120.0,
-        "price_label": "Harga BBRI.JK: Rp 4.120",
-        "actual_next_return": "-2.18%",
-        "actual_label": "SELL",
-        "articles": [
-            {
-                "headline": "Manajemen Optimistis Penyaluran Kredit Tahun Ini Sesuai Rencana Bisnis",
-                "body": "Meskipun judul berita tampak positif, rincian laporan keuangan di dalam artikel mengungkap bahwa laba bersih kuartalan sebenarnya merosot akibat beban pencadangan kredit macet (NPL) yang membengkak tajam serta aksi net sell investor asing.",
-                "source": "Kontan Investasi",
-                "scope": "TICKER_SPECIFIC"
-            },
-            {
-                "headline": "Indonesian stocks slip as weaker rupiah and inflation worries trigger foreign outflows",
-                "body": "JAKARTA (Reuters) - Foreign investors recorded heavy net sell across Indonesian banking stocks as rupiah depreciation and hawkish rate concerns pressured market sentiment.",
-                "source": "Reuters (International Financial Wire)",
-                "scope": "MACRO_IHSG"
-            }
-        ],
-        "headlines": [
-            "Manajemen Optimistis Penyaluran Kredit Tahun Ini Sesuai Rencana Bisnis || Meskipun judul berita tampak positif, rincian laporan keuangan di dalam artikel mengungkap bahwa laba bersih kuartalan sebenarnya merosot akibat beban pencadangan kredit macet (NPL) yang membengkak tajam serta aksi net sell investor asing.",
-            "Indonesian stocks slip as weaker rupiah and inflation worries trigger foreign outflows || JAKARTA (Reuters) - Foreign investors recorded heavy net sell across Indonesian banking stocks as rupiah depreciation and hawkish rate concerns pressured market sentiment."
-        ],
-        "trend": -0.022,
-        "rsi": 42.0,
-        "volatility": 0.018,
-        "prev_sentiment": 0.04,
-        "expected_action": "SELL",
-        "summary": "Deteksi Divergensi Judul vs Isi (R10) bersama pelemahan Rupiah & outflow asing (R04, R06, R14) menghasilkan rekomendasi SELL yang kuat. Saham BBRI.JK turun -2,18% pada perdagangan t+1."
-    },
-    {
-        "date": "2026-08-05",
-        "ticker": "TLKM.JK",
-        "title": "Peluang Rebound Teknikal pada Area Jenuh Jual (Oversold) + Rencana Buyback",
-        "sp500_price": 2480.0,
-        "price_label": "Harga TLKM.JK: Rp 2.480",
-        "actual_next_return": "+2.42%",
-        "actual_label": "BUY",
-        "articles": [
-            {
-                "headline": "Saham TLKM Sudah Terkoreksi Dalam, Manajemen Siapkan Aksi Buyback dan Efisiensi FMC",
-                "body": "Setelah mengalami penurunan harga yang cukup dalam di bawah rata-rata 20 hari, PT Telkom Indonesia Tbk (TLKM) menyiapkan rencana buyback saham didukung pertumbuhan pendapatan data center dan arus kas yang kuat.",
-                "source": "CNBC Indonesia Market",
-                "scope": "TICKER_SPECIFIC"
-            }
-        ],
-        "headlines": [
-            "Saham TLKM Sudah Terkoreksi Dalam, Manajemen Siapkan Aksi Buyback dan Efisiensi FMC || Setelah mengalami penurunan harga yang cukup dalam di bawah rata-rata 20 hari, PT Telkom Indonesia Tbk (TLKM) menyiapkan rencana buyback saham didukung pertumbuhan pendapatan data center dan arus kas yang kuat."
-        ],
-        "trend": -0.068,
-        "rsi": 31.5,
-        "volatility": 0.019,
-        "prev_sentiment": -0.08,
-        "expected_action": "BUY",
-        "summary": "Kondisi teknikal Oversold (MA-20 -6,8% dan RSI-14 = 31,5) ditambah sentimen isi berita yang membaik mengaktifkan R11 (Rebound Jenuh Jual, CF 0.72) & R05. Saham TLKM rebound +2,42% pada t+1."
-    },
-]
+        )
+    return events
+
+
+# Studi Kasus Peristiwa Nyata Pasar Modal Indonesia (2025–2026) dari Arsip Berita Riil & yfinance
+HISTORICAL_EVENTS = _build_real_historical_events(_RECORDS)

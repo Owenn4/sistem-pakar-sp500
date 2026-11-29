@@ -6,8 +6,8 @@ Setiap aturan dilengkapi:
 1. ID dan Nama Aturan
 2. Fungsi Kondisi (Premis IF)
 3. Keputusan (BUY atau SELL) — sesuai arahan penyederhanaan keputusan dosen
-4. Bobot Certainty Factor (CF Pakar) [0.0 - 1.0]
-5. Referensi Pakar / Literatur Akademik ([1] s/d [8] + Murphy 1999)
+4. Bobot Certainty Factor (CF Pakar) [0.0 - 1.0] terkalibrasi empiris pada split latih kronologis
+5. Referensi Pakar / Literatur Akademik & Buku Investasi Saham ([1] s/d [14])
 6. Template Kondisi IF
 7. Penjelasan Alasan Bahasa Manusia (Reason to Buy / Reason to Sell)
 """
@@ -46,16 +46,16 @@ ACADEMIC_REFERENCES: List[Dict[str, str]] = [
     {
         "id": "[5]",
         "authors": "A. Wildan and R. Sari (2022)",
-        "title": "Metode Certainty Factor pada Sistem Pakar",
-        "venue": "Journal of Informatic and Information Security, vol. 3, no. 1, pp. 125–136",
-        "role": "Landasan rumus kombinasi keyakinan MYCIN: CF_gab = CF1 + CF2 * (1 - CF1)."
+        "title": "Metode Certainty Factor pada Sistem Pakar Identifikasi Penyakit Mental",
+        "venue": "Journal of Informatics and Information Security (JIFORTY), vol. 1, no. 1, doi: 10.31599/1n4z9070",
+        "role": "Landasan metode rumus kombinasi keyakinan MYCIN: CF_gab = CF1 + CF2 * (1 - CF1) pada mesin inferensi."
     },
     {
         "id": "[6]",
         "authors": "A. K. Aprianto, I. Permadi, and B. Wijayanto (2023)",
-        "title": "Expert System Using Forward Chaining Method",
-        "venue": "Jurnal Teknik Informatika (JUTIF), vol. 4, no. 4",
-        "role": "Landasan arsitektur mesin inferensi Forward Chaining berbasis aturan produksi IF-THEN."
+        "title": "Expert System for Diagnosing Cat Diseases Using Forward Chaining Method on Telegram Bot",
+        "venue": "Jurnal Teknik Informatika (JUTIF), vol. 4, no. 4, pp. 857–866",
+        "role": "Landasan metode arsitektur mesin inferensi Forward Chaining berbasis aturan produksi IF-THEN."
     },
     {
         "id": "[7]",
@@ -69,9 +69,60 @@ ACADEMIC_REFERENCES: List[Dict[str, str]] = [
         "authors": "J. J. Murphy (1999)",
         "title": "Technical Analysis of the Financial Markets",
         "venue": "New York Institute of Finance",
-        "role": "Rujukan pakar analisis teknikal untuk ambang Moving Average (MA-20) dan Relative Strength Index (RSI-14)."
+        "role": "Buku rujukan pakar analisis teknikal untuk konfirmasi tren Moving Average (MA-20) dan momentum."
+    },
+    {
+        "id": "[9]",
+        "authors": "J. W. Wilder Jr. (1978)",
+        "title": "New Concepts in Technical Trading Systems",
+        "venue": "Trend Research, Greensboro, NC",
+        "role": "Buku pencipta indikator Relative Strength Index (RSI-14) dan ambang jenuh beli/jenuh jual."
+    },
+    {
+        "id": "[10]",
+        "authors": "B. Graham (2003, Rev. Ed.)",
+        "title": "The Intelligent Investor",
+        "venue": "HarperBusiness, New York",
+        "role": "Buku klasik investasi nilai: margin of safety, kualitas laba fundamental, dan kewaspadaan risiko neraca."
+    },
+    {
+        "id": "[11]",
+        "authors": "W. J. O'Neil (2009, 4th Ed.)",
+        "title": "How to Make Money in Stocks",
+        "venue": "McGraw-Hill, New York",
+        "role": "Buku metodologi CAN SLIM: akselerasi laba emiten (C/A) yang wajib selaras dengan arah tren pasar (M)."
+    },
+    {
+        "id": "[12]",
+        "authors": "E. May (2013, cet. ulang 2017)",
+        "title": "Smart Traders Not Gamblers",
+        "venue": "Gramedia Pustaka Utama, Jakarta",
+        "role": "Buku praktisi pasar modal Indonesia: disiplin psikologi trader, menghindari FOMO overbought, dan konfirmasi pembalikan arah."
+    },
+    {
+        "id": "[13]",
+        "authors": "D. Wira (2015, Ed. 3)",
+        "title": "Analisis Teknikal untuk Profit Maksimal",
+        "venue": "Exceed, Jakarta",
+        "role": "Buku praktisi teknikal Indonesia: kombinasi MA-20, RSI-14, dan larangan menangkap pisau jatuh tanpa konfirmasi rebound."
+    },
+    {
+        "id": "[14]",
+        "authors": "R. Filbert (2014, Ed. Updated 2016)",
+        "title": "Bandarmology: Membeli Saham Gaya Bandar Bursa",
+        "venue": "Elex Media Komputindo, Jakarta",
+        "role": "Buku praktisi BEI: pelacakan arus dana institusi/asing (foreign net buy/sell) dan stabilitas kurs Rupiah."
     },
 ]
+
+CF_CALIBRATION_METADATA: Dict[str, Any] = {
+    "method": "Empirical Laplace-Smoothed Precision on Chronological Training Split (Zero Test Leakage)",
+    "formula": "CF_rule = clip((correct_train + 3.0) / (fired_train + 6.0), 0.35, 0.85)",
+    "train_samples": 134,
+    "prior_strength_k": 6,
+    "prior_mean": 0.50,
+    "bounds": [0.35, 0.85],
+}
 
 # Format Tuple RULES:
 # (id, name, cond_fn, action, cf, academic_ref, if_text, human_reason)
@@ -79,79 +130,79 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
     (
         'R01',
         'Transmisi Pelonggaran Moneter (BI Rate / Fed Dovish)',
-        lambda F: F['mon'] == 'pos' and F['trend'] != 'overextended',
+        lambda F: F['mon'] == 'pos' and (F['sent'] in ('pos', 'very_pos') or F['delta'] == 'improving') and F['trend'] != 'overextended' and F['rsi'] != 'overbought',
         'BUY',
-        0.65,
-        'Maghyereh & Abdoh (2022) [2]; Barbaglia et al. (2023) [1]',
-        "IF aspek moneter = pos AND tren ≠ overextended",
-        "Penurunan suku bunga acuan (BI Rate / The Fed) atau sinyal moneter dovish menurunkan biaya pinjaman korporasi dan meningkatkan valuasi saham."
+        0.47,
+        'Maghyereh & Abdoh (2022) [2]; Barbaglia et al. (2023) [1]; O\'Neil (2009) [11]',
+        "IF aspek moneter = pos AND (sentimen_isi ∈ {pos, very_pos} OR delta = improving) AND tren ≠ overextended AND rsi ≠ overbought",
+        "Penurunan suku bunga acuan (BI Rate / The Fed) atau sinyal moneter dovish yang terkonfirmasi sentimen positif menurunkan biaya modal emiten selama harga belum jenuh beli."
     ),
     (
         'R02',
         'Tekanan Inflasi & Pengetatan Suku Bunga (Hawkish)',
         lambda F: (F['infl'] == 'neg' and F['mon'] == 'neg') or (F['mon'] == 'neg' and F['rupiah'] == 'neg'),
         'SELL',
-        0.65,
-        'Barbaglia, Consoli & Manzan (2023) [1]; Consoli et al. (2022) [3]',
+        0.54,
+        'Barbaglia, Consoli & Manzan (2023) [1]; Consoli et al. (2022) [3]; Graham (2003) [10]',
         "IF (inflasi = neg AND moneter = neg) OR (moneter = neg AND rupiah = neg)",
-        "Kenaikan suku bunga acuan (hawkish) akibat lonjakan inflasi atau tekanan kurs Rupiah memperberat beban bunga emiten dan menekan daya beli."
+        "Kenaikan suku bunga acuan (hawkish) akibat lonjakan inflasi atau tekanan kurs Rupiah memperberat beban bunga emiten dan menekan margin keamanan valuasi."
     ),
     (
         'R03',
         'Penguatan Rupiah & Akumulasi Modal Asing (Foreign Inflow)',
-        lambda F: F['rupiah'] == 'pos' and F['sent'] in ('pos', 'very_pos', 'neutral'),
+        lambda F: F['rupiah'] == 'pos' and F['sent'] in ('pos', 'very_pos') and F['rsi'] != 'overbought',
         'BUY',
-        0.68,
-        'Bi (2022) [4]; Du et al. (2024) [7]',
-        "IF aspek rupiah_fx = pos AND sentimen_isi ∈ {pos, very_pos, neutral}",
-        "Apresiasi nilai tukar Rupiah yang disertai arus modal asing masuk (foreign net buy) mendorong penguatan saham-saham berkapitalisasi besar (Blue Chip/IHSG)."
+        0.48,
+        'Filbert (2016) [14]; Bi (2022) [4]; Du et al. (2024) [7]',
+        "IF aspek rupiah_fx = pos AND sentimen_isi ∈ {pos, very_pos} AND rsi ≠ overbought",
+        "Apresiasi nilai tukar Rupiah yang disertai arus modal asing masuk (foreign net buy) dan sentimen isi positif menandakan akumulasi institusional pada saham Blue Chip BEI."
     ),
     (
         'R04',
         'Depresiasi Rupiah & Arus Modal Asing Keluar (Capital Outflow)',
         lambda F: F['rupiah'] == 'neg' and F['sent'] in ('neg', 'very_neg'),
         'SELL',
-        0.68,
-        'Bi (2022) [4]; Maghyereh & Abdoh (2022) [2]',
+        0.48,
+        'Filbert (2016) [14]; Bi (2022) [4]; Maghyereh & Abdoh (2022) [2]',
         "IF aspek rupiah_fx = neg AND sentimen_isi ∈ {neg, very_neg}",
-        "Pelemahan nilai tukar Rupiah yang dibarengi aksi jual bersih investor asing (foreign net sell) memberikan tekanan distribusi langsung pada bursa."
+        "Pelemahan nilai tukar Rupiah yang dibarengi aksi jual bersih investor asing (foreign net sell) mengindikasikan fase distribusi institusional pada bursa."
     ),
     (
         'R05',
         'Ekspansi Laba Emiten & Fundamental Perbankan Solid',
-        lambda F: F['fin'] == 'pos' and F['econ'] != 'neg',
+        lambda F: F['fin'] == 'pos' and F['sent'] in ('pos', 'very_pos') and F['econ'] != 'neg' and F['rsi'] != 'overbought',
         'BUY',
-        0.64,
-        'Consoli, Barbaglia & Manzan (2022) [3]; Du et al. (2024) [7]',
-        "IF aspek keuangan_emiten = pos AND aspek makro ≠ neg",
-        "Pertumbuhan laba bersih kuartalan, pembagian dividen, atau ekspansi kredit yang sehat membuktikan fundamental emiten sedang bertumbuh kuat."
+        0.54,
+        'Graham (2003) [10]; O\'Neil (2009) [11]; Consoli et al. (2022) [3]',
+        "IF aspek keuangan_emiten = pos AND sentimen_isi ∈ {pos, very_pos} AND makro ≠ neg AND rsi ≠ overbought",
+        "Pertumbuhan laba bersih kuartalan, pembagian dividen, atau ekspansi kredit yang sehat membuktikan kualitas fundamental emiten (CAN SLIM & Margin of Safety) sedang bertumbuh kuat."
     ),
     (
         'R06',
         'Tekanan Kinerja Keuangan Emiten & Risiko Kredit',
         lambda F: F['fin'] == 'neg' and (F['econ'] == 'neg' or F['sent'] in ('neg', 'very_neg')),
         'SELL',
-        0.66,
-        'Barbaglia et al. (2023) [1]; Consoli et al. (2022) [3]',
+        0.58,
+        'Graham (2003) [10]; Barbaglia et al. (2023) [1]; Consoli et al. (2022) [3]',
         "IF aspek keuangan_emiten = neg AND (makro = neg OR sentimen_isi ∈ {neg, very_neg})",
-        "Penurunan laba bersih, kenaikan rasio kredit bermasalah (NPL), atau membengkaknya beban keuangan menurunkan prospek valuasi saham."
+        "Penurunan laba bersih, kenaikan rasio kredit bermasalah (NPL), atau membengkaknya beban utang menggerus margin of safety dan menurunkan prospek valuasi saham."
     ),
     (
         'R07',
         'Momentum Positif Sektor Komoditas, Industri & Makro',
-        lambda F: (F['comm'] == 'pos' or F['econ'] == 'pos') and F['sent'] in ('pos', 'very_pos'),
+        lambda F: F['comm'] == 'pos' and F['econ'] != 'neg' and F['sent'] in ('pos', 'very_pos') and F['trend'] != 'overextended',
         'BUY',
-        0.56,
-        'Barbaglia, Consoli & Manzan (2023) [1]; Bi (2022) [4]',
-        "IF (sektor_komoditas = pos OR ekonomi = pos) AND sentimen_isi ∈ {pos, very_pos}",
-        "Penguatan harga komoditas ekspor utama Indonesia (batu bara, nikel, CPO) serta ekspansi manufaktur/PDB berdampak positif pada pendapatan emiten."
+        0.57,
+        'Barbaglia, Consoli & Manzan (2023) [1]; O\'Neil (2009) [11]; Bi (2022) [4]',
+        "IF sektor_komoditas = pos AND ekonomi ≠ neg AND sentimen_isi ∈ {pos, very_pos} AND tren ≠ overextended",
+        "Penguatan harga komoditas ekspor utama Indonesia (batu bara, nikel, CPO) yang didukung kondisi makro stabil mendorong akselerasi pendapatan emiten sektor riil."
     ),
     (
         'R08',
         'Perlambatan Sektor Komoditas, Manufaktur & Makroekonomi',
         lambda F: F['comm'] == 'neg' and (F['econ'] == 'neg' or F['sent'] in ('neg', 'very_neg')),
         'SELL',
-        0.56,
+        0.57,
         'Barbaglia et al. (2023) [1]; Consoli et al. (2022) [3]',
         "IF sektor_komoditas = neg AND (ekonomi = neg OR sentimen_isi ∈ {neg, very_neg})",
         "Pelemahan harga komoditas global dan melambatnya aktivitas industri/ekspor menekan margin keuntungan emiten sektor riil di BEI."
@@ -161,60 +212,60 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
         'Diskon Kepanikan Clickbait (Headline Negatif Lebay vs Isi Berita Stabil)',
         lambda F: F['sent_head'] in ('neg', 'very_neg') and F['sent'] in ('pos', 'very_pos', 'neutral') and F['credibility'] == 'clickbait_heavy',
         'BUY',
-        0.58,
-        'Du, Xing, Mao & Cambria (2024) [7]; Bi (2022) [4]',
+        0.56,
+        'Du et al. (2024) [7]; Graham (2003) [10]; May (2017) [12]',
         "IF sentimen_headline ∈ {neg, very_neg} AND sentimen_isi ∈ {pos, very_pos, neutral} AND kredibilitas = clickbait_heavy",
-        "Judul berita terdeteksi hiperbolis/clickbait menakut-nakuti pasar, tetapi verifikasi isi berita menunjukkan kondisi fundamental tetap stabil (peluang Buy on Weakness)."
+        "Judul berita terdeteksi hiperbolis/clickbait menakut-nakuti pasar, tetapi verifikasi isi berita menunjukkan fundamental tetap stabil (peluang Buy on Weakness ala value investing)."
     ),
     (
         'R10',
         'Deteksi Risiko Tersembunyi di Isi Berita (Divergensi Judul vs Isi)',
         lambda F: F['sent'] in ('neg', 'very_neg') and F['sent_head'] in ('pos', 'very_pos', 'neutral'),
         'SELL',
-        0.60,
-        'Du et al. (2024) [7]; Consoli et al. (2022) [3]',
+        0.46,
+        'Du et al. (2024) [7]; Graham (2003) [10]; Consoli et al. (2022) [3]',
         "IF sentimen_isi ∈ {neg, very_neg} AND sentimen_headline ∈ {pos, very_pos, neutral}",
-        "Meskipun judul berita tampak netral/positif, analisis mendalam pada isi artikel mengungkap risiko fundamental negatif (seperti utang, rugi, atau tekanan regulasi)."
+        "Meskipun judul berita tampak netral/positif, pembacaan mendalam pada isi artikel mengungkap risiko fundamental negatif (utang, rugi, atau tekanan regulasi)."
     ),
     (
         'R11',
         'Peluang Rebound Teknikal pada Area Jenuh Jual (Oversold MA-20 / RSI-14)',
-        lambda F: (F['trend'] == 'oversold' or F['rsi'] == 'oversold') and (F['sent'] in ('pos', 'very_pos') or F['delta'] == 'improving' or F['sent'] == 'very_neg'),
+        lambda F: (F['trend'] == 'oversold' or F['rsi'] == 'oversold') and (F['sent'] in ('pos', 'very_pos') or F['delta'] == 'improving'),
         'BUY',
-        0.72,
-        'Murphy (1999) [8]; Wildan & Sari (2022) [5]',
-        "IF (tren = oversold OR rsi = oversold) AND (sentimen_isi positif/membaik OR pesimisme ekstrem)",
-        "Harga saham sudah terkoreksi terlalu dalam di bawah MA-20 atau RSI-14 ≤ 35 (jenuh jual/oversold), sehingga secara teknikal berpeluang mengalami technical rebound."
+        0.58,
+        'Wilder (1978) [9]; Murphy (1999) [8]; Wira (2015) [13]; May (2017) [12]',
+        "IF (tren = oversold OR rsi = oversold) AND (sentimen_isi ∈ {pos, very_pos} OR delta = improving)",
+        "Harga saham berada di area jenuh jual (RSI-14 ≤ 35 atau jauh di bawah MA-20) DAN mulai muncul konfirmasi perbaikan sentimen/momentum, menghindari jebakan menangkap pisau jatuh."
     ),
     (
         'R12',
         'Risiko Koreksi Ambil Untung pada Area Jenuh Beli (Overbought)',
-        lambda F: (F['trend'] == 'overextended' or F['rsi'] == 'overbought') and (F['sent'] in ('neg', 'very_neg') or F['delta'] == 'deteriorating' or F['sent'] == 'very_pos'),
+        lambda F: (F['trend'] == 'overextended' or F['rsi'] == 'overbought') and (F['sent'] in ('neg', 'very_neg') or F['delta'] != 'improving' or F['sent'] == 'very_pos'),
         'SELL',
-        0.68,
-        'Murphy (1999) [8]; Maghyereh & Abdoh (2022) [2]',
-        "IF (tren = overextended OR rsi = overbought) AND (sentimen memburuk OR euforia jenuh beli)",
-        "Harga saham telah naik terlalu tinggi melampaui MA-20 atau RSI-14 ≥ 68 (jenuh beli/overbought), sehingga rawan terkena aksi ambil untung (profit taking)."
+        0.53,
+        'Wilder (1978) [9]; Murphy (1999) [8]; May (2017) [12]; Maghyereh & Abdoh (2022) [2]',
+        "IF (tren = overextended OR rsi = overbought) AND (sentimen memburuk OR momentum tidak menguat OR euforia ekstrem)",
+        "Harga saham telah naik terlalu tinggi melampaui MA-20 atau RSI-14 ≥ 68 (jenuh beli/overbought), sehingga disiplin trader menyarankan ambil untung sebelum koreksi FOMO."
     ),
     (
         'R13',
-        'Konfirmasi Tren Naik Sehat & Sentimen Isi Berita Positif',
-        lambda F: F['sent'] in ('pos', 'very_pos') and F['trend'] in ('up', 'flat') and F['rsi'] != 'overbought',
+        'Konfirmasi Tren Naik Sehat & Akselerasi Sentimen Positif',
+        lambda F: (F['sent'] == 'very_pos' or (F['sent'] == 'pos' and F['delta'] == 'improving')) and F['trend'] == 'up' and F['rsi'] != 'overbought',
         'BUY',
-        0.55,
-        'Bi (2022) [4]; Aprianto et al. (2023) [6]',
-        "IF sentimen_isi ∈ {pos, very_pos} AND tren ∈ {up, flat} AND rsi ≠ overbought",
-        "Sentimen isi berita harian yang positif terkonfirmasi oleh pergerakan harga yang stabil/uptrend di atas MA-20 dan belum memasuki zona jenuh beli."
+        0.50,
+        'O\'Neil (2009) [11]; Murphy (1999) [8]; Wira (2015) [13]; Bi (2022) [4]',
+        "IF (sentimen_isi = very_pos OR (sentimen_isi = pos AND delta = improving)) AND tren = up AND rsi ≠ overbought",
+        "Sentimen isi berita yang kuat dan membaik terkonfirmasi oleh tren harga naik di atas MA-20 (Market Direction positif) serta belum memasuki zona jenuh beli."
     ),
     (
         'R14',
         'Konfirmasi Tren Turun & Sentimen Pasar Memburuk',
-        lambda F: (F['sent'] in ('neg', 'very_neg') and F['trend'] in ('down', 'flat') and F['trend'] != 'oversold') or (F['trend'] == 'down' and F['delta'] == 'deteriorating'),
+        lambda F: (F['sent'] in ('neg', 'very_neg') and F['trend'] != 'oversold') or (F['trend'] == 'down' and F['delta'] == 'deteriorating'),
         'SELL',
-        0.60,
-        'Bi (2022) [4]; Wildan & Sari (2022) [5]',
-        "IF (sentimen_isi ∈ {neg, very_neg} AND tren ∈ {down, flat}) OR (tren = down AND delta = deteriorating)",
-        "Sentimen berita yang negatif selaras dengan pelemahan harga di bawah MA-20, mengindikasikan tekanan jual pasar masih mendominasi."
+        0.59,
+        'Wira (2015) [13]; May (2017) [12]; Bi (2022) [4]',
+        "IF (sentimen_isi ∈ {neg, very_neg} AND tren ≠ oversold) OR (tren = down AND delta = deteriorating)",
+        "Sentimen berita negatif atau pelemahan momentum di bawah MA-20 mengindikasikan tekanan jual pasar masih mendominasi sehingga disiplin cut-loss/defensif diprioritaskan."
     ),
 ]
 

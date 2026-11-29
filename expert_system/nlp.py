@@ -39,6 +39,9 @@ LEXICON: Dict[str, float] = {
     'inflows': 0.55, 'dovish': 0.50, 'ratecut': 0.65, 'oversubscribed': 0.60,
     'buyback': 0.55, 'melampaui': 0.55, 'moncer': 0.65, 'kinclong': 0.60,
     'mendorong': 0.45, 'dorong': 0.45, 'didukung': 0.40, 'dukung': 0.40,
+    'rebound': 0.60, 'melejit': 0.75, 'melambung': 0.70, 'ngebut': 0.65,
+    'terkerek': 0.50, 'terdongkrak': 0.55, 'terangkat': 0.50, 'terdorong': 0.45,
+    'serok': 0.55, 'diserok': 0.55, 'prospektif': 0.50, 'meledak': 0.65,
     'pangkas': -0.25, 'memangkas': -0.25, 'dipangkas': -0.25,
     'turunkan': -0.35, 'menurunkan': -0.35, 'diturunkan': -0.35,
     'naikkan': 0.35, 'menaikkan': 0.35, 'dinaikkan': 0.35,
@@ -46,6 +49,12 @@ LEXICON: Dict[str, float] = {
     # --- BAHASA INDONESIA: NEGATIF ---
     'melemah': -0.55, 'pelemahan': -0.50, 'anjlok': -0.80, 'ambruk': -0.85,
     'rontok': -0.80, 'tumbang': -0.75, 'terjun': -0.80, 'terperosok': -0.75,
+    'ambles': -0.75, 'jeblok': -0.75, 'nyungsep': -0.75, 'longsor': -0.75,
+    'terpuruk': -0.70, 'tergerus': -0.55, 'terpukul': -0.60, 'terseret': -0.55,
+    'tergelincir': -0.50, 'terpangkas': -0.50, 'terkontraksi': -0.60, 'kontraksi': -0.55,
+    'terbebani': -0.50, 'terhambat': -0.45, 'merugi': -0.70, 'goyah': -0.55,
+    'rentan': -0.45, 'kiamat': -0.80, 'hancur': -0.80, 'ngeri': -0.65,
+    'menyedihkan': -0.60, 'dibuang': -0.55, 'tradinghalt': -0.85, 'terjunbebas': -0.85,
     'merosot': -0.65, 'turun': -0.45, 'penurunan': -0.45, 'terkoreksi': -0.50,
     'koreksi': -0.45, 'tertekan': -0.55, 'tekanan': -0.45, 'loyo': -0.55,
     'lesu': -0.55, 'melambat': -0.55, 'perlambatan': -0.55, 'menyusut': -0.55,
@@ -56,7 +65,7 @@ LEXICON: Dict[str, float] = {
     'takut': -0.55, 'kekhawatiran': -0.50, 'khawatir': -0.50, 'waswas': -0.45,
     'cemas': -0.50, 'risiko': -0.35, 'ancaman': -0.55, 'terancam': -0.55,
     'gejolak': -0.55, 'bergejolak': -0.55, 'ketidakpastian': -0.50, 'merah': -0.45,
-    'kebakaran': -0.75, 'berdarah': -0.80, ' suram': -0.65, 'pesimis': -0.60,
+    'kebakaran': -0.75, 'berdarah': -0.80, 'suram': -0.65, 'pesimis': -0.60,
     'negatif': -0.45, 'buruk': -0.55, 'memburuk': -0.65, 'terendah': -0.55,
     'depresiasi': -0.55, 'netsell': -0.65, 'outflow': -0.60, 'outflows': -0.60,
     'kabur': -0.60, 'hengkang': -0.60, 'lepas': -0.35, 'obral': -0.50,
@@ -139,16 +148,27 @@ PHRASES: Dict[str, str] = {
     'beli bersih': 'netbuy',
     'net buy': 'netbuy',
     'foreign net buy': 'netbuy',
+    'net foreign buy': 'netbuy',
     'asing borong': 'netbuy',
+    'diborong asing': 'netbuy',
     'jual bersih': 'netsell',
     'net sell': 'netsell',
     'foreign net sell': 'netsell',
+    'net foreign sell': 'netsell',
     'asing lepas': 'netsell',
+    'dilepas asing': 'netsell',
+    'dibuang asing': 'netsell',
+    'asing jual': 'netsell',
     'asing keluar': 'outflow',
+    'dana asing keluar': 'outflow',
     'modal keluar': 'outflow',
     'capital outflow': 'outflow',
+    'asing masuk': 'inflow',
+    'dana asing masuk': 'inflow',
     'modal masuk': 'inflow',
     'capital inflow': 'inflow',
+    'trading halt': 'tradinghalt',
+    'terjun bebas': 'terjunbebas',
     'gagal bayar': 'gagalbayar',
     'kredit macet': 'npl',
     'rasio kredit macet': 'npl',
@@ -312,7 +332,17 @@ def preprocess(text: str) -> List[str]:
     for k, v in sorted(PHRASES.items(), key=lambda kv: -len(kv[0])):
         if k in t:
             t = re.sub(rf"\b{re.escape(k)}\b", v, t)
-    return re.findall(r"s&p|[a-z]+(?:-[a-z]+)?(?:'t)?", t)
+    raw_tokens = re.findall(r"s&p|[a-z]+(?:-[a-z]+)?(?:'t)?", t)
+    # Normalisasi sufiks posesif/nominal Bahasa Indonesia '-nya' (misal: melemahnya -> melemah)
+    norm_tokens: List[str] = []
+    for tok in raw_tokens:
+        if tok not in LEXICON and tok not in TOI2ASPECT and len(tok) > 5 and tok.endswith("nya"):
+            stem = tok[:-3]
+            if stem in LEXICON or stem in TOI2ASPECT or stem in DIRECTION:
+                norm_tokens.append(stem)
+                continue
+        norm_tokens.append(tok)
+    return norm_tokens
 
 
 def _word_score(tokens: List[str], i: int) -> float:

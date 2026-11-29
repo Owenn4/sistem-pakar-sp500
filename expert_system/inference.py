@@ -87,25 +87,32 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
             ('a_inflation', 'inflation'),
             ('a_commodity_sector', 'commodity_sector'),
             ('a_economy', 'economy'),
+            ('a_market', 'market'),
         ]
         for fk, ak in aspect_keys:
             val = float(raw_facts.get(fk, 0.0))
             label_id = ASPECT_LABELS_ID.get(ak, ak)
-            if val >= 0.04:
+            if val >= 0.05:
                 reasons_to_buy.append(
                     f"Sentimen aspek {label_id} bernilai positif ({val:+.3f}) dari hasil pembacaan isi berita."
                 )
-            elif val <= -0.04:
+            elif val <= -0.05:
                 reasons_to_sell.append(
                     f"Sentimen aspek {label_id} bernilai negatif ({val:+.3f}) yang memberikan tekanan pada pasar."
                 )
 
-    # Penentuan Keputusan Murni Binary: BUY vs SELL
+    # Penentuan Keputusan Murni Binary: BUY vs SELL dengan gerbang MIN_CF & MIN_MARGIN
     buy_cf = cf['BUY']
     sell_cf = cf['SELL']
     margin = abs(buy_cf - sell_cf)
+    max_cf = max(buy_cf, sell_cf)
+    low_confidence_fallback = False
 
-    if buy_cf > sell_cf:
+    articles_analysis = raw_facts.get('articles_analysis', []) if raw_facts else []
+    has_body_articles = any(bool(a.get('body')) for a in articles_analysis)
+    sent_baseline = 0.135 if has_body_articles else 0.038
+
+    if buy_cf > sell_cf and max_cf >= MIN_CF and margin >= MIN_MARGIN:
         best = 'BUY'
         if margin >= 0.35:
             confidence_tier = "Sangat Kuat"
@@ -117,7 +124,7 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
             f"Rekomendasi BUY terpilih dengan CF {buy_cf:.2f} mengungguli SELL (CF {sell_cf:.2f}) "
             f"dengan selisih keyakinan +{margin:.2f} (Kategori: {confidence_tier})."
         )
-    elif sell_cf > buy_cf:
+    elif sell_cf > buy_cf and max_cf >= MIN_CF and margin >= MIN_MARGIN:
         best = 'SELL'
         if margin >= 0.35:
             confidence_tier = "Sangat Kuat"
@@ -130,36 +137,42 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
             f"dengan selisih keyakinan +{margin:.2f} (Kategori: {confidence_tier})."
         )
     else:
-        # Tie-breaker transparan jika CF BUY == CF SELL (misal saat pasar sangat netral/datar)
+        # Tie-breaker terkalibrasi jika CF seimbang, di bawah MIN_CF, atau selisih < MIN_MARGIN
+        low_confidence_fallback = True
         sent_eff = float(raw_facts.get('sent_effective', 0.0)) if raw_facts else 0.0
         trend_val = float(raw_facts.get('trend', 0.0)) if raw_facts else 0.0
         rsi_val = float(raw_facts.get('rsi', 50.0)) if raw_facts else 50.0
 
-        # Skor komposit tie-breaker: sentimen isi berita + posisi teknikal
-        tie_score = (sent_eff * 0.70) + (trend_val * 0.30) - ((rsi_val - 50.0) * 0.001)
+        # Skor komposit tie-breaker: sentimen efektif vs baseline latih + mean-reversion jangka pendek (Wira 2015; May 2017)
+        tie_score = ((sent_eff - sent_baseline) * 0.70) - (trend_val * 0.30) - ((rsi_val - 50.0) * 0.001)
+        trigger_note = (
+            f"CF tertinggi {max_cf:.2f} < MIN_CF {MIN_CF:.2f}"
+            if max_cf < MIN_CF
+            else f"selisih CF {margin:.2f} < MIN_MARGIN {MIN_MARGIN:.2f}"
+        )
         if tie_score >= 0.0:
             best = 'BUY'
             cf['BUY'] = max(cf['BUY'], 0.32)
             confidence_tier = "Moderat (Tie-Breaker Bias Positif)"
             resolution_reason = (
-                f"Skor aturan seimbang; Tie-Breaker memilih BUY (CF {cf['BUY']:.2f}) karena kombinasi sentimen efektif isi berita "
-                f"({sent_eff:+.3f}) dan tren teknikal ({trend_val*100:+.1f}% vs MA-20) menunjukkan bias akumulasi positif."
+                f"Gerbang keyakinan aktif ({trigger_note}); Tie-Breaker memilih BUY (CF tampilan {cf['BUY']:.2f}) "
+                f"karena sentimen efektif ({sent_eff:+.3f} vs baseline {sent_baseline:+.3f}) dan posisi teknikal ({trend_val*100:+.1f}% vs MA-20) mendukung akumulasi."
             )
             if not reasons_to_buy:
                 reasons_to_buy.append(
-                    "Kondisi pasar stabil tanpa tekanan berita negatif, disertai bias sentimen/tren yang mendukung akumulasi beli."
+                    "Kondisi pasar stabil tanpa tekanan berita negatif, disertai sentimen di atas baseline dan ruang teknikal untuk akumulasi beli."
                 )
         else:
             best = 'SELL'
             cf['SELL'] = max(cf['SELL'], 0.32)
             confidence_tier = "Moderat (Tie-Breaker Bias Defensif)"
             resolution_reason = (
-                f"Skor aturan seimbang; Tie-Breaker memilih SELL (CF {cf['SELL']:.2f}) karena kombinasi sentimen efektif isi berita "
-                f"({sent_eff:+.3f}) dan tren teknikal ({trend_val*100:+.1f}% vs MA-20) cenderung melemah."
+                f"Gerbang keyakinan aktif ({trigger_note}); Tie-Breaker memilih SELL (CF tampilan {cf['SELL']:.2f}) "
+                f"karena sentimen efektif ({sent_eff:+.3f} vs baseline {sent_baseline:+.3f}) atau posisi teknikal ({trend_val*100:+.1f}% vs MA-20) cenderung defensif."
             )
             if not reasons_to_sell:
                 reasons_to_sell.append(
-                    "Sentimen berita dan momentum harga cenderung melemah di bawah rata-rata, sehingga disarankan mengurangi risiko (Sell)."
+                    "Sentimen berita berada di bawah baseline atau harga sudah terentang di atas rata-rata, sehingga disarankan mengurangi risiko (Sell)."
                 )
 
     primary_reasons = reasons_to_buy if best == 'BUY' else reasons_to_sell
@@ -174,6 +187,8 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
         "raw_winner": best,
         "final_decision": best,
         "confidence_tier": confidence_tier,
+        "low_confidence_fallback": low_confidence_fallback,
+        "sent_baseline": sent_baseline,
         "resolution_reason": resolution_reason,
         "executive_summary": executive_summary,
         "headline_vs_body_insight": headline_vs_body_insight,

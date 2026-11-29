@@ -57,6 +57,8 @@ let debounceTimer = null;
 let allRulesData = [];
 let currentLiveArticles = [];
 let currentLiveStockInfo = null;
+let currentSimulatorArticles = null;
+let currentSimulatorTicker = "^JKSE";
 
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
@@ -170,6 +172,29 @@ function renderLiveDashboard(data) {
   const trace = data.trace;
   const nf = data.numeric_facts;
 
+  // 0. News Provenance & Empty-RSS Guardrail Banner
+  const warnBanner = document.getElementById("live-news-warning-banner");
+  const provEl = document.getElementById("live-news-provenance");
+  const countBadge = document.getElementById("live-articles-count-badge");
+  const artCount = (data.articles_analysis || []).length;
+  if (provEl && data.news_provenance) {
+    provEl.textContent = `Sumber Berita: ${data.news_provenance}`;
+  }
+  if (countBadge) {
+    countBadge.textContent = `${artCount} Artikel Riil Dianalisis`;
+  }
+  if (warnBanner) {
+    const hasPriceFallback = st && st.status && st.status !== "ok";
+    const hasNewsWarning = (data.news_status && data.news_status !== "ok") || Boolean(data.news_warning);
+    if (hasPriceFallback || hasNewsWarning) {
+      warnBanner.textContent = data.news_warning || "Peringatan: Sebagian data live (harga/RSS) tidak tersedia saat ini.";
+      warnBanner.classList.remove("hidden");
+    } else {
+      warnBanner.classList.add("hidden");
+      warnBanner.textContent = "";
+    }
+  }
+
   // 1. Stock Profile & Price
   document.getElementById("live-stock-ticker").textContent = st.ticker;
   document.getElementById("live-stock-sector").textContent = st.sector;
@@ -251,6 +276,13 @@ function renderLiveDashboard(data) {
   // 6. Render Live News Cards (Headline vs Body Comparison)
   const artContainer = document.getElementById("live-articles-list");
   artContainer.innerHTML = "";
+  if ((data.articles_analysis || []).length === 0) {
+    artContainer.innerHTML = `
+      <div class="md:col-span-2 p-4 rounded-lg border border-[#F5E6B8] dark:border-[#6E4B00] bg-[#FBF3DB] dark:bg-[rgba(140,94,0,0.18)] text-xs font-mono text-[#8C5E00] dark:text-[#E2B653]">
+        Tidak ada artikel berita yang berhasil ditarik dari feed RSS (Bing News, CNBC Indonesia, Antara, Detik Finance) untuk instrumen ini. Sistem tidak membuat berita sintetis dan hanya mengevaluasi indikator teknikal yfinance.
+      </div>
+    `;
+  }
   (data.articles_analysis || []).forEach((art, idx) => {
     let statusBadge = "bg-[#EDF3EC] text-[#2B6434] border-[#D2E3D1] dark:bg-[rgba(43,100,52,0.2)] dark:text-[#88C493]";
     if (art.verification_status === "CLICKBAIT_EXAGGERATED") {
@@ -358,6 +390,15 @@ function renderPriceSparkline(series) {
 
 function sendLiveArticlesToSimulator() {
   if (!currentLiveArticles || currentLiveArticles.length === 0) return;
+  currentSimulatorArticles = currentLiveArticles.map(a => ({
+    headline: a.headline || "",
+    body: a.body || "",
+    source: a.source || "Media Finansial",
+    scope: a.scope || "MACRO_IHSG",
+    url: a.url || "",
+    published_at: a.published_at || "Live"
+  }));
+  currentSimulatorTicker = (currentLiveStockInfo && currentLiveStockInfo.ticker) ? currentLiveStockInfo.ticker : "^JKSE";
   const lines = currentLiveArticles.map(a => `${a.headline} || ${a.body}`);
   document.getElementById("input-headlines").value = lines.join("\n");
   if (currentLiveStockInfo) {
@@ -374,6 +415,8 @@ function sendLiveArticlesToSimulator() {
 function loadPreset(name) {
   const p = PRESETS[name];
   if (!p) return;
+  currentSimulatorArticles = null;
+  currentSimulatorTicker = "^JKSE";
   document.getElementById("input-headlines").value = p.headlines.join("\n");
   document.getElementById("input-trend").value = p.trend;
   document.getElementById("input-rsi").value = p.rsi || 50;
@@ -384,6 +427,8 @@ function loadPreset(name) {
 }
 
 function clearHeadlines() {
+  currentSimulatorArticles = null;
+  currentSimulatorTicker = "^JKSE";
   document.getElementById("input-headlines").value = "";
   runAnalysis();
 }
@@ -400,7 +445,12 @@ function initSliders() {
     }
   });
   const hl = document.getElementById("input-headlines");
-  if (hl) hl.addEventListener("input", triggerDebouncedAnalysis);
+  if (hl) {
+    hl.addEventListener("input", () => {
+      currentSimulatorArticles = null;
+      triggerDebouncedAnalysis();
+    });
+  }
 }
 
 function updateSliderLabels() {
@@ -436,17 +486,22 @@ async function runAnalysis() {
   const prev_sentiment = parseFloat(document.getElementById("input-prevsent").value);
 
   try {
+    const payload = {
+      headlines,
+      trend,
+      rsi,
+      volatility,
+      prev_sentiment,
+      use_filler: false,
+      ticker: currentSimulatorTicker || "^JKSE"
+    };
+    if (currentSimulatorArticles && currentSimulatorArticles.length > 0) {
+      payload.articles = currentSimulatorArticles;
+    }
     const res = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        headlines,
-        trend,
-        rsi,
-        volatility,
-        prev_sentiment,
-        use_filler: false
-      })
+      body: JSON.stringify(payload)
     });
     const data = await res.json();
     renderAnalysisResult(data);
@@ -640,6 +695,11 @@ async function loadRules() {
     allRulesData = data.rules;
     renderRulesTable(allRulesData);
     renderReferencesCatalog(data.references || []);
+    const calBanner = document.getElementById("cf-calibration-banner");
+    if (calBanner && data.cf_calibration) {
+      const c = data.cf_calibration;
+      calBanner.innerHTML = `<strong>Kalibrasi Bobot CF MYCIN:</strong> ${c.method} &bull; Rumus: <code>${c.formula}</code> &bull; Sampel Latih: <strong>${c.train_samples} hari bursa</strong> (Rentang CF: ${c.bounds[0]}&ndash;${c.bounds[1]}).`;
+    }
   } catch (err) {
     console.error("Error loading rules:", err);
   }
@@ -766,6 +826,63 @@ async function loadBenchmarks(tickerFilter = "ALL") {
   try {
     const res = await fetch(`/api/benchmarks?ticker=${encodeURIComponent(tickerFilter)}`);
     const data = await res.json();
+    const om = data.overall_metrics || {};
+    const bm = data.backtest_metrics || {};
+
+    // Update Top KPI & Provenance Banner dynamically
+    const kpiHead = document.getElementById("eval-kpi-head");
+    const kpiFull = document.getElementById("eval-kpi-full");
+    const kpiTestHead = document.getElementById("eval-kpi-test-head");
+    const kpiTestFull = document.getElementById("eval-kpi-test-full");
+    const provBadge = document.getElementById("eval-provenance-badge");
+    const provNote = document.getElementById("eval-provenance-note");
+
+    if (kpiHead && om.accuracy_headline_only !== undefined) {
+      kpiHead.textContent = `${(om.accuracy_headline_only * 100).toFixed(1)}%`;
+    }
+    if (kpiFull && om.accuracy_full !== undefined) {
+      kpiFull.textContent = `${(om.accuracy_full * 100).toFixed(1)}%`;
+    }
+    if (kpiTestHead && om.test_accuracy_headline_only !== undefined) {
+      kpiTestHead.textContent = `${(om.test_accuracy_headline_only * 100).toFixed(1)}%`;
+    }
+    if (kpiTestFull && om.test_accuracy_full !== undefined) {
+      kpiTestFull.textContent = `${(om.test_accuracy_full * 100).toFixed(1)}%`;
+    }
+    if (provBadge) {
+      const srcTag = data.is_synthetic_news ? "Korpus Template" : "Berita Historis Riil Ter-Scrape";
+      provBadge.textContent = `Evaluasi ${data.period || "2025–2026"} • ${srcTag} (${bm.total_articles_analyzed || 0} Artikel) + Harga Asli yfinance (t vs t+1)`;
+    }
+    if (provNote && data.news_provenance) {
+      provNote.textContent = `${data.news_provenance} (Split kronologis: ${data.train_samples || 0} latih / ${data.test_samples || 0} uji out-of-sample).`;
+    }
+
+    // Confusion Matrix Cards (All vs Out-of-Sample Test)
+    const cmContainer = document.getElementById("eval-confusion-matrix");
+    if (cmContainer && om.confusion_matrix) {
+      const cmAll = om.confusion_matrix;
+      const cmTest = om.test_confusion_matrix || {};
+      cmContainer.innerHTML = `
+        <div class="p-3.5 rounded border border-[#EAEAEA] dark:border-[#22262E] bg-[#FBFBFA] dark:bg-[#1A1E26] text-xs font-mono space-y-1.5">
+          <div class="font-bold text-[#121212] dark:text-white uppercase text-[11px]">Confusion Matrix Keseluruhan (${bm.total_samples || 224} Hari)</div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="p-2 rounded bg-[#EDF3EC] dark:bg-[#17281B] text-[#2B6434] dark:text-[#88C493]">Pred BUY / Asli BUY: <strong>${cmAll.pred_buy_actual_buy ?? 0}</strong></div>
+            <div class="p-2 rounded bg-[#FDEBEC] dark:bg-[#2A1718] text-[#9F2F2D] dark:text-[#E68583]">Pred SELL / Asli BUY: <strong>${cmAll.pred_sell_actual_buy ?? 0}</strong></div>
+            <div class="p-2 rounded bg-[#FDEBEC] dark:bg-[#2A1718] text-[#9F2F2D] dark:text-[#E68583]">Pred BUY / Asli SELL: <strong>${cmAll.pred_buy_actual_sell ?? 0}</strong></div>
+            <div class="p-2 rounded bg-[#EDF3EC] dark:bg-[#17281B] text-[#2B6434] dark:text-[#88C493]">Pred SELL / Asli SELL: <strong>${cmAll.pred_sell_actual_sell ?? 0}</strong></div>
+          </div>
+        </div>
+        <div class="p-3.5 rounded border border-[#EAEAEA] dark:border-[#22262E] bg-[#FBFBFA] dark:bg-[#1A1E26] text-xs font-mono space-y-1.5">
+          <div class="font-bold text-[#121212] dark:text-white uppercase text-[11px]">Confusion Matrix Out-of-Sample Test (${data.test_samples || 90} Hari Terakhir)</div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="p-2 rounded bg-[#EDF3EC] dark:bg-[#17281B] text-[#2B6434] dark:text-[#88C493]">Pred BUY / Asli BUY: <strong>${cmTest.pred_buy_actual_buy ?? 0}</strong></div>
+            <div class="p-2 rounded bg-[#FDEBEC] dark:bg-[#2A1718] text-[#9F2F2D] dark:text-[#E68583]">Pred SELL / Asli BUY: <strong>${cmTest.pred_sell_actual_buy ?? 0}</strong></div>
+            <div class="p-2 rounded bg-[#FDEBEC] dark:bg-[#2A1718] text-[#9F2F2D] dark:text-[#E68583]">Pred BUY / Asli SELL: <strong>${cmTest.pred_buy_actual_sell ?? 0}</strong></div>
+            <div class="p-2 rounded bg-[#EDF3EC] dark:bg-[#17281B] text-[#2B6434] dark:text-[#88C493]">Pred SELL / Asli SELL: <strong>${cmTest.pred_sell_actual_sell ?? 0}</strong></div>
+          </div>
+        </div>
+      `;
+    }
 
     // Model Comparison Cards
     const cards = document.getElementById("models-comparison-cards");
@@ -810,7 +927,7 @@ async function loadBenchmarks(tickerFilter = "ALL") {
           <td class="py-2 px-3">${pt.samples} Hari</td>
           <td class="py-2 px-3 text-[#9F2F2D]">${(pt.accuracy_headline_only * 100).toFixed(1)}%</td>
           <td class="py-2 px-3 font-bold text-[#2B6434] dark:text-[#88C493]">${(pt.accuracy_full * 100).toFixed(1)}%</td>
-          <td class="py-2 px-3 text-[#2B6434] dark:text-[#88C493]">+${pt.improvement_pct.toFixed(1)}%</td>
+          <td class="py-2 px-3 ${pt.improvement_pct >= 0 ? 'text-[#2B6434] dark:text-[#88C493]' : 'text-[#9F2F2D] dark:text-[#E68583]'}">${pt.improvement_pct >= 0 ? '+' : ''}${pt.improvement_pct.toFixed(1)}%</td>
           <td class="py-2 px-3 text-[#2B6434] dark:text-[#88C493]">${pt.avg_next_return_on_buy}</td>
           <td class="py-2 px-3 text-[#9F2F2D] dark:text-[#E68583]">${pt.avg_next_return_on_sell}</td>
         `;
@@ -901,6 +1018,15 @@ async function loadHistoricalEvents() {
 }
 
 function loadHistoricalEventToSimulator(evt) {
+  currentSimulatorArticles = (evt.articles || []).map(a => ({
+    headline: a.headline || "",
+    body: a.body || "",
+    source: a.source || "Media Finansial",
+    scope: a.scope || "MACRO_IHSG",
+    url: a.url || "",
+    published_at: a.published_at || evt.date || "Historis"
+  }));
+  currentSimulatorTicker = evt.ticker || "^JKSE";
   document.getElementById("input-headlines").value = evt.headlines.join("\n");
   document.getElementById("input-trend").value = evt.trend;
   document.getElementById("input-rsi").value = evt.rsi || 50;

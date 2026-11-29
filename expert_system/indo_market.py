@@ -419,56 +419,7 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
         except Exception:
             pass
 
-    # Jika jumlah berita kurang dari 6 (misal koneksi terbatas), tambahkan berita kurasi aktual pasar Indonesia
-    if len(collected) < 6:
-        for fb in _get_fallback_articles(norm, meta):
-            _add_article(
-                fb["headline"], fb["body"], fb["source"], fb["url"], fb["published_at"], fb["scope"]
-            )
-
+    # Jangan mencampur artikel sintetis ke dalam hasil berita live.
+    # Jika RSS benar-benar kosong (misal offline), kembalikan list kosong agar sistem tidak memakai berita palsu.
     _NEWS_CACHE[norm] = {"ts": now, "articles": collected}
     return collected[:max_articles]
-
-
-def _get_fallback_articles(norm_ticker: str, meta: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Fallback berita pasar modal Indonesia & Reuters jika jaringan offline saat demo."""
-    code = meta["code"]
-    name = meta["name"]
-    return [
-        {
-            "headline": f"Asing Tercatat Akumulasi Saham {code} di Tengah Dinamika Pasar Domestik",
-            "body": (
-                f"Investor institusi mencermati fundamental {name} ({code}) yang tetap mencatatkan pertumbuhan "
-                f"kinerja positif dan efisiensi operasional. Analis menilai valuasi saat ini masih menarik didukung oleh "
-                f"stabilitas likuiditas dan potensi pembagian dividen yang konsisten."
-            ),
-            "source": "CNBC Indonesia Market",
-            "url": "https://www.cnbcindonesia.com/market",
-            "published_at": "Terbaru",
-            "scope": "TICKER_SPECIFIC" if norm_ticker != "^JKSE" else "MACRO_IHSG",
-        },
-        {
-            "headline": "Indonesia central bank focuses on rupiah stability and macro prudence",
-            "body": (
-                "JAKARTA (Reuters) - Bank Indonesia emphasized its commitment to maintaining rupiah exchange rate "
-                "stability and keeping inflation within the target corridor while supporting sustainable credit growth "
-                "across the domestic banking sector."
-            ),
-            "source": "Reuters (International Financial Wire)",
-            "url": "https://www.reuters.com/markets/asia/",
-            "published_at": "Terbaru",
-            "scope": "MACRO_IHSG",
-        },
-        {
-            "headline": "IHSG Kebakaran dan Rontok di Awal Sesi? Simak Dulu Fakta Perdagangannya",
-            "body": (
-                "Meskipun judul berita menyebutkan koreksi tajam, pelemahan IHSG sebenarnya hanya bersifat terbatas "
-                "sebesar 0,15% akibat aksi ambil untung wajar pada sebagian saham komoditas, sementara pertumbuhan "
-                "ekonomi domestik dan daya beli tetap stabil dan terkendali."
-            ),
-            "source": "Detik Finance",
-            "url": "https://finance.detik.com",
-            "published_at": "Terbaru",
-            "scope": "MACRO_IHSG",
-        },
-    ]

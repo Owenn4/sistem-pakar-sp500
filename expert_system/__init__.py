@@ -7,7 +7,7 @@ from .nlp import (
     ASPECT_LABELS_ID,
 )
 from .fuzzification import make_facts, fuzzify
-from .rules import RULES, MIN_CF, MIN_MARGIN, ACADEMIC_REFERENCES
+from .rules import RULES, MIN_CF, MIN_MARGIN, ACADEMIC_REFERENCES, CF_CALIBRATION_METADATA
 from .inference import infer
 from .test_cases import run_test_cases, run_unit_tests
 from .benchmark import (
@@ -41,6 +41,7 @@ __all__ = [
     "MIN_CF",
     "MIN_MARGIN",
     "ACADEMIC_REFERENCES",
+    "CF_CALIBRATION_METADATA",
     "infer",
     "run_test_cases",
     "run_unit_tests",
