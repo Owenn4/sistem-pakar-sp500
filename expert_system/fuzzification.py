@@ -132,6 +132,11 @@ def make_facts(
                 published_at=str(item.get("published_at") or ""),
                 scope=str(item.get("scope") or "MACRO_IHSG"),
             )
+            # Bobot Time-Decay & Sesi Bursa (opsional, diisi oleh market_hours.annotate_articles)
+            art["time_weight"] = float(item.get("time_weight", 1.0))
+            for k in ("session", "absorption_lag", "published_at_wib"):
+                if k in item:
+                    art[k] = item[k]
             analyzed_articles.append(art)
         elif isinstance(item, str) and item.strip():
             raw = item.strip()
@@ -183,8 +188,10 @@ def make_facts(
     def _weighted_avg(arts: List[Dict[str, Any]], key: str) -> float:
         if not arts:
             return 0.0
-        weights = [float(a.get("source_weight", 1.0)) for a in arts]
+        weights = [float(a.get("source_weight", 1.0)) * float(a.get("time_weight", 1.0)) for a in arts]
         vals = [float(a.get(key, 0.0)) for a in arts]
+        if sum(weights) <= 0:
+            return float(np.mean(vals))
         return float(np.average(vals, weights=weights))
 
     if ticker != "^JKSE" and ticker_arts and macro_arts:
@@ -199,11 +206,13 @@ def make_facts(
 
     # Hitung agregasi aspek
     asp_Buckets: Dict[str, List[float]] = {a: [] for a in ASPECTS}
+    asp_time_w: Dict[str, List[float]] = {a: [] for a in ASPECTS}
     fear_hits = 0
     for art in analyzed_articles:
         for k, v in art["aspect_scores"].items():
             if k in asp_Buckets:
                 asp_Buckets[k].append(v * art["source_weight"])
+                asp_time_w[k].append(art.get("time_weight", 1.0))
         # Fear diukur dari isi berita (jika ada) atau judul yang terkonfirmasi
         check_text = art["body"] if art["body"] else art["headline"]
         if any(LEXICON.get(w, 0.0) <= -0.70 for w in preprocess(check_text)):
@@ -236,7 +245,12 @@ def make_facts(
     }
 
     for k, vals in asp_Buckets.items():
-        f['a_' + k] = round(float(np.mean(vals)) if vals else 0.0, 4)
+        tw = asp_time_w[k]
+        if vals and sum(tw) > 0:
+            # Rata-rata berbobot waktu (identik dengan rata-rata biasa bila semua time_weight = 1)
+            f['a_' + k] = round(float(np.average(vals, weights=tw)), 4)
+        else:
+            f['a_' + k] = round(float(np.mean(vals)) if vals else 0.0, 4)
 
     f['econ'] = round(
         float(np.mean([f['a_economy'], f['a_inflation'], f['a_commodity_sector']])), 4
