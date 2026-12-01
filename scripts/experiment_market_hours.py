@@ -28,10 +28,40 @@ sys.path.insert(0, BASE_DIR)
 sys.path.insert(0, os.path.join(BASE_DIR, "scripts"))
 
 from build_indo_2y_dataset import _load_or_scrape_real_news, _load_price_frames  # noqa: E402
+import expert_system.fuzzification as fuzz_mod  # noqa: E402
 from expert_system.fuzzification import fuzzify, make_facts  # noqa: E402
 from expert_system.indo_market import FEATURED_TICKERS  # noqa: E402
 from expert_system.inference import infer  # noqa: E402
-from expert_system.market_hours import annotate_articles, session_counts  # noqa: E402
+from expert_system.market_hours import annotate_articles, session_counts, time_weight  # noqa: E402
+from expert_system.nlp import analyze_article_headline_vs_body as _orig_analyze_article  # noqa: E402
+
+_NLP_CACHE: Dict[tuple, Dict[str, Any]] = {}
+
+
+def _cached_analyze_article(
+    headline: str,
+    body: str = "",
+    source: str = "Media Finansial",
+    url: str = "",
+    published_at: str = "",
+    scope: str = "MACRO_IHSG",
+) -> Dict[str, Any]:
+    key = (headline, body, source, scope)
+    cached = _NLP_CACHE.get(key)
+    if cached is None:
+        cached = _orig_analyze_article(
+            headline=headline,
+            body=body,
+            source=source,
+            url=url,
+            published_at=published_at,
+            scope=scope,
+        )
+        _NLP_CACHE[key] = cached
+    return dict(cached)
+
+
+fuzz_mod.analyze_article_headline_vs_body = _cached_analyze_article
 
 # Dataset utama saat ini memakai semua hari yang tersedia (373 sampel); samakan dengan --per-ticker
 TARGET_PER_TICKER = int(sys.argv[sys.argv.index("--per-ticker") + 1]) if "--per-ticker" in sys.argv else 999
@@ -54,12 +84,16 @@ def build_samples() -> List[Dict[str, Any]]:
         for d in avail:
             row = date_to_row[d]
             close_t = float(row["Close"])
+            ann_default = annotate_articles(news[tk][d], d, trading_days)
             samples.append(
                 {
                     "ticker": tk,
                     "date": d,
                     "trading_days": trading_days,
                     "articles": news[tk][d],
+                    "ann_base": ann_default,
+                    "has_ah": any(a["absorption_lag"] < 0 for a in ann_default),
+                    "sessions": session_counts(ann_default),
                     "trend": float(row["Trend_MA20"]),
                     "vol": float(row["Vol20"]),
                     "rsi": float(row["RSI14"]),
@@ -85,11 +119,15 @@ def predict(samples: List[Dict[str, Any]], mode: str, w_same: float = 1.0, decay
         if mode == "BASE":
             arts = s["articles"]
         else:
-            arts = annotate_articles(
-                s["articles"], s["date"], s["trading_days"],
-                w_fresh=1.0, w_same=w_same, decay=decay,
-                cutoff_at_close=(mode == "STRICT"),
-            )
+            cutoff = (mode == "STRICT")
+            arts = []
+            for a in s["ann_base"]:
+                lag = a["absorption_lag"]
+                if cutoff and lag < 0:
+                    continue
+                b = dict(a)
+                b["time_weight"] = round(time_weight(lag, a["session"], 1.0, w_same, decay), 4)
+                arts.append(b)
         facts = make_facts(arts, trend=s["trend"], vol=s["vol"],
                            prev_sent=prev.get(s["ticker"], 0.0), rsi=s["rsi"], ticker=s["ticker"])
         prev[s["ticker"]] = facts["sent_effective"]
@@ -107,8 +145,7 @@ def acc(samples, preds, split=None, label="y", mask=None) -> float:
 
 
 def has_after_hours_t(s) -> bool:
-    arts = annotate_articles(s["articles"], s["date"], s["trading_days"])
-    return any(a["absorption_lag"] < 0 for a in arts)
+    return bool(s.get("has_ah"))
 
 
 def main() -> None:
@@ -118,7 +155,7 @@ def main() -> None:
 
     all_sessions: Dict[str, int] = {}
     for s in samples:
-        for k, v in session_counts(annotate_articles(s["articles"], s["date"], s["trading_days"])).items():
+        for k, v in s["sessions"].items():
             all_sessions[k] = all_sessions.get(k, 0) + v
     n_ah = sum(has_after_hours_t(s) for s in samples)
     print(f"Distribusi sesi artikel: {all_sessions}")
@@ -130,14 +167,16 @@ def main() -> None:
     grid_same = [0.25, 0.5, 0.75, 1.0]
     grid_decay = [0.0, 0.35, 0.7, 1.4]
     for mode in ("ALIGN", "STRICT"):
-        default = predict(samples, mode, 0.5, 0.7)
-        results.append((f"{mode} default", 0.5, 0.7, default))
         best = None
+        default = None
         for ws, dc in itertools.product(grid_same, grid_decay):
             p = predict(samples, mode, ws, dc)
+            if ws == 0.5 and dc == 0.7:
+                default = p
             a_tr = acc(samples, p, "train")
             if best is None or a_tr > best[0]:
                 best = (a_tr, ws, dc, p)
+        results.append((f"{mode} default", 0.5, 0.7, default))
         results.append((f"{mode} tuned", best[1], best[2], best[3]))
 
     print(f"{'Varian':<16}{'w_same':>7}{'decay':>7}{'ALL':>8}{'TRAIN':>8}{'TEST':>8}"
@@ -150,11 +189,10 @@ def main() -> None:
 
     # Uji langsung hipotesis: apakah sentimen berita after-hours lebih prediktif daripada berita
     # yang sudah tercermin di close t? (hit-rate tanda sentimen vs arah t+1, hanya artikel non-netral)
-    from expert_system.nlp import analyze_article_headline_vs_body
     groups = {"after_hours_t (lag -1)": [], "absorbed_t (lag 0)": [], "older (lag>=1)": []}
     for s in samples:
-        for a in annotate_articles(s["articles"], s["date"], s["trading_days"]):
-            sc = analyze_article_headline_vs_body(a["headline"], a.get("body", ""), a.get("source", ""))["effective_score"]
+        for a in s["ann_base"]:
+            sc = _cached_analyze_article(a["headline"], a.get("body", ""), a.get("source", ""), scope=a.get("scope", "MACRO_IHSG"))["effective_score"]
             if abs(sc) < 0.03:
                 continue
             key = ("after_hours_t (lag -1)" if a["absorption_lag"] < 0

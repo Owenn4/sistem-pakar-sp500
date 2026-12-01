@@ -8,6 +8,10 @@ from typing import Dict, Any, List, Tuple, Optional
 from .rules import RULES, MIN_CF, MIN_MARGIN
 from .nlp import ASPECT_LABELS_ID
 
+# Baseline sentimen rata-rata pada split latih kronologis (1.590 hari bursa, ALIGN market hours)
+SENT_BASELINE_FULL = 0.0943
+SENT_BASELINE_HEAD = 0.0352
+
 
 def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], Dict[str, Any]]:
     """
@@ -110,7 +114,7 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
 
     articles_analysis = raw_facts.get('articles_analysis', []) if raw_facts else []
     has_body_articles = any(bool(a.get('body')) for a in articles_analysis)
-    sent_baseline = 0.135 if has_body_articles else 0.038
+    sent_baseline = SENT_BASELINE_FULL if has_body_articles else SENT_BASELINE_HEAD
 
     if buy_cf > sell_cf and max_cf >= MIN_CF and margin >= MIN_MARGIN:
         best = 'BUY'

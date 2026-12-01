@@ -11,10 +11,13 @@ publikasi <= t (rentang [t-3 hari, t]) dan pemilihan artikel sama sekali tidak m
 """
 
 import argparse
+import base64
 import json
 import os
+import random
 import re
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
@@ -39,6 +42,7 @@ sys.path.insert(0, BASE_DIR)
 from expert_system.fuzzification import fuzzify, make_facts
 from expert_system.indo_market import FEATURED_TICKERS, compute_rsi
 from expert_system.inference import infer
+from expert_system.market_hours import annotate_articles
 
 WIB = timezone(timedelta(hours=7))
 CACHE_PATH = os.path.join(BASE_DIR, "data", "real_historical_news_cache.json")
@@ -147,6 +151,38 @@ RSS_QUERIES: Dict[str, List[Tuple[str, str, str, str]]] = {
     "ADRO.JK": [('ADRO OR "Alamtri" OR "Adaro" saham', "id", "ID", "ID:id")],
 }
 
+PORTAL_QUERIES: Dict[str, List[str]] = {
+    "^JKSE": ["IHSG", "Bank Indonesia", "rupiah"],
+    "BBCA.JK": ["BBCA", "Bank Central Asia"],
+    "BBRI.JK": ["BBRI", "Bank Rakyat Indonesia"],
+    "BMRI.JK": ["BMRI", "Bank Mandiri"],
+    "TLKM.JK": ["TLKM", "Telkom Indonesia"],
+    "ASII.JK": ["ASII", "Astra International"],
+    "ADRO.JK": ["ADRO", "Adaro", "Alamtri"],
+}
+
+_ID_MONTHS: Dict[str, int] = {
+    "januari": 1, "jan": 1, "january": 1,
+    "februari": 2, "feb": 2, "february": 2,
+    "maret": 3, "mar": 3, "march": 3,
+    "april": 4, "apr": 4,
+    "mei": 5, "may": 5,
+    "juni": 6, "jun": 6, "june": 6,
+    "juli": 7, "jul": 7, "july": 7,
+    "agustus": 8, "agu": 8, "agt": 8, "aug": 8, "august": 8,
+    "september": 9, "sep": 9, "sept": 9,
+    "oktober": 10, "okt": 10, "oct": 10, "october": 10,
+    "november": 11, "nov": 11,
+    "desember": 12, "des": 12, "dec": 12, "december": 12,
+}
+
+_GNEWS_LOCK = threading.Lock()
+_GNEWS_STATE: Dict[str, Any] = {
+    "consec_blocks": 0,
+    "blocked": False,
+    "warned": False,
+}
+
 BOILERPLATE_SUBSTRINGS = (
     "baca juga:",
     "baca juga :",
@@ -185,11 +221,34 @@ def _should_skip_source(source_name: str) -> bool:
     return any(bad == s or bad in s for bad in SKIP_SOURCES)
 
 
+def _is_gnews_blocked() -> bool:
+    with _GNEWS_LOCK:
+        return bool(_GNEWS_STATE["blocked"])
+
+
+def _record_gnews_block(reason: str = "") -> None:
+    with _GNEWS_LOCK:
+        _GNEWS_STATE["consec_blocks"] += 1
+        if _GNEWS_STATE["consec_blocks"] >= 3 and not _GNEWS_STATE["blocked"]:
+            _GNEWS_STATE["blocked"] = True
+            if not _GNEWS_STATE["warned"]:
+                _GNEWS_STATE["warned"] = True
+                print(
+                    f"  [WARN] Google News memblokir IP sementara ({reason or 'HTTP 503/429'}) — "
+                    "menghentikan request Google News & mengandalkan scraper portal langsung."
+                )
+
+
+def _record_gnews_ok() -> None:
+    with _GNEWS_LOCK:
+        _GNEWS_STATE["consec_blocks"] = 0
+
+
 def _build_monthly_windows(start_dt: datetime, end_dt: datetime) -> List[Tuple[str, str]]:
     windows: List[Tuple[str, str]] = []
     cur = start_dt
     while cur < end_dt:
-        nxt = min(cur + timedelta(days=28), end_dt)
+        nxt = min(cur + timedelta(days=14), end_dt)
         windows.append((cur.strftime("%Y-%m-%d"), nxt.strftime("%Y-%m-%d")))
         cur = nxt
     return windows
@@ -204,6 +263,11 @@ def _fetch_rss_window(
     d1: str,
     d2: str,
 ) -> List[Dict[str, Any]]:
+    if _is_gnews_blocked():
+        return []
+    time.sleep(random.uniform(0.15, 0.35))
+    if _is_gnews_blocked():
+        return []
     q = f"{q_base} after:{d1} before:{d2}"
     url = (
         f"https://news.google.com/rss/search?q={requests.utils.quote(q)}"
@@ -211,8 +275,12 @@ def _fetch_rss_window(
     )
     try:
         r = requests.get(url, headers=HTTP_HEADERS, timeout=10)
+        if r.status_code in (429, 503) or "<title>Sorry...</title>" in r.text[:500]:
+            _record_gnews_block(f"HTTP {r.status_code}")
+            return []
         if r.status_code != 200:
             return []
+        _record_gnews_ok()
         soup = BeautifulSoup(r.content, "xml")
         out: List[Dict[str, Any]] = []
         for it in soup.find_all("item"):
@@ -246,47 +314,330 @@ def _fetch_rss_window(
         return []
 
 
-def _decode_gnews_url(source_url: str) -> Optional[str]:
-    if not source_url:
-        return None
-    if "news.google.com" not in source_url:
-        return source_url
+def _decode_gnews_base64_offline(source_url: str) -> Optional[str]:
+    """Decode URL Google News format CBMi... secara offline tanpa request HTTP."""
     try:
-        r = requests.get(source_url, headers=HTTP_HEADERS, timeout=8)
-        if r.status_code != 200:
+        m = re.search(r"/(?:articles|read)/([A-Za-z0-9_-]+)", source_url)
+        if not m:
             return None
-        if "news.google.com" not in r.url:
-            return r.url
-        soup = BeautifulSoup(r.text, "html.parser")
-        c_wiz = soup.select_one("c-wiz[data-p]")
-        if not c_wiz:
+        token = m.group(1)
+        padded = token + "=" * (-len(token) % 4)
+        raw = base64.urlsafe_b64decode(padded)
+        if raw.startswith(b"\x08\x13\x22"):
+            raw = raw[3:]
+        if b"AU_yqL" in raw or b"http" not in raw:
             return None
-        data_p = c_wiz.get("data-p")
-        if not data_p:
-            return None
-        obj = json.loads(data_p.replace("%.@.", '["garturlreq",'))
-        payload = {
-            "f.req": json.dumps([[["Fbv4je", json.dumps(obj[:-6] + obj[-2:]), "null", "generic"]]])
-        }
-        r2 = requests.post(
-            "https://news.google.com/_/DotsSplashUi/data/batchexecute",
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-                "User-Agent": HTTP_HEADERS["User-Agent"],
-            },
-            data=payload,
-            timeout=8,
-        )
-        cleaned = r2.text.replace('\\"', '"')
-        m = re.search(r'\["garturlres","(https?://[^"]+)"', cleaned)
-        if m:
-            return m.group(1)
+        url_match = re.search(rb"https?://[^\x00-\x1f\x7f\"'<>\s]+", raw)
+        if url_match:
+            decoded = url_match.group(0).decode("utf-8", errors="ignore").strip()
+            if decoded.startswith("http") and "news.google.com" not in decoded:
+                return decoded
     except Exception:
         return None
     return None
 
 
-def _clean_article_body(html_text: str) -> str:
+def _decode_gnews_url(source_url: str) -> Optional[str]:
+    """Decode Google News redirect URL ke URL artikel asli (4-tier fallback)."""
+    if not source_url:
+        return None
+    if source_url.startswith("//"):
+        source_url = "https:" + source_url
+    if "news.google.com" not in source_url:
+        return source_url
+
+    # Tier 1: Offline base64 protobuf decode (zero network calls)
+    offline_url = _decode_gnews_base64_offline(source_url)
+    if offline_url:
+        return offline_url
+
+    if _is_gnews_blocked():
+        return None
+
+    try:
+        time.sleep(random.uniform(0.10, 0.25))
+        session = requests.Session()
+        session.max_redirects = 10
+        r = session.get(
+            source_url,
+            headers={
+                **HTTP_HEADERS,
+                "Referer": "https://news.google.com/",
+            },
+            timeout=10,
+            allow_redirects=True,
+        )
+        if r.status_code in (429, 503) or "<title>Sorry...</title>" in r.text[:500]:
+            _record_gnews_block(f"decode HTTP {r.status_code}")
+            return None
+        if r.status_code == 200:
+            _record_gnews_ok()
+
+        # Tier 2: Redirect langsung keluar dari news.google.com
+        if "news.google.com" not in r.url and r.url.startswith("http"):
+            return r.url
+
+        soup = BeautifulSoup(r.text, "html.parser")
+
+        # Tier 3a: Modern Google News batchexecute via data-n-a-sg & data-n-a-ts
+        sg_tag = soup.select_one("[data-n-a-sg][data-n-a-ts]")
+        if sg_tag:
+            sg = sg_tag.get("data-n-a-sg", "")
+            ts = sg_tag.get("data-n-a-ts", "")
+            art_id = sg_tag.get("data-n-a-id", "")
+            if not art_id:
+                m_id = re.search(r"/(?:articles|read)/([A-Za-z0-9_-]+)", source_url)
+                art_id = m_id.group(1) if m_id else ""
+            if sg and ts and art_id:
+                req_obj = [
+                    "garturlreq",
+                    [
+                        ["X", "X", ["X", "X"], None, None, 1, 1, "US:en", None, 1, None, None, None, None, None, 0, 1],
+                        "X",
+                        "X",
+                        1,
+                        [1, 1, 1],
+                        1,
+                        1,
+                        None,
+                        0,
+                        0,
+                        None,
+                        0,
+                    ],
+                    art_id,
+                    int(ts),
+                    sg,
+                ]
+                payload = {"f.req": json.dumps([[["Fbv4je", json.dumps(req_obj), "null", "generic"]]])}
+                r2 = session.post(
+                    "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+                    headers={
+                        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                        "User-Agent": HTTP_HEADERS["User-Agent"],
+                    },
+                    data=payload,
+                    timeout=8,
+                )
+                cleaned = r2.text.replace('\\"', '"')
+                m = re.search(r'\["garturlres","(https?://[^"]+)"', cleaned)
+                if m:
+                    return m.group(1)
+
+        # Tier 3b: Legacy c-wiz[data-p] batchexecute
+        c_wiz = soup.select_one("c-wiz[data-p]")
+        if c_wiz and c_wiz.get("data-p"):
+            obj = json.loads(c_wiz["data-p"].replace("%.@.", '["garturlreq",'))
+            payload = {
+                "f.req": json.dumps([[["Fbv4je", json.dumps(obj[:-6] + obj[-2:]), "null", "generic"]]])
+            }
+            r2 = session.post(
+                "https://news.google.com/_/DotsSplashUi/data/batchexecute",
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                    "User-Agent": HTTP_HEADERS["User-Agent"],
+                },
+                data=payload,
+                timeout=8,
+            )
+            cleaned = r2.text.replace('\\"', '"')
+            m = re.search(r'\["garturlres","(https?://[^"]+)"', cleaned)
+            if m:
+                return m.group(1)
+
+        # Tier 4: data-n-au / og:url / canonical
+        tag = soup.find(attrs={"data-n-au": True})
+        if tag:
+            candidate = tag.get("data-n-au", "")
+            if candidate.startswith("http") and "news.google.com" not in candidate:
+                return candidate
+
+        for meta in soup.find_all("meta", property="og:url"):
+            content = meta.get("content", "")
+            if content.startswith("http") and "news.google.com" not in content:
+                return content
+        canonical = soup.find("link", rel="canonical")
+        if canonical:
+            href = canonical.get("href", "")
+            if href.startswith("http") and "news.google.com" not in href:
+                return href
+
+    except Exception:
+        return None
+    return None
+
+
+def _parse_id_date(text: str) -> Optional[str]:
+    """Parse tanggal format Indonesia seperti '30 November 2026' -> '2026-11-30'."""
+    m = re.search(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})", text or "")
+    if not m:
+        return None
+    day = int(m.group(1))
+    mon_name = m.group(2).lower()
+    year = int(m.group(3))
+    mon = _ID_MONTHS.get(mon_name)
+    if not mon:
+        return None
+    try:
+        return datetime(year, mon, day).strftime("%Y-%m-%d")
+    except ValueError:
+        return None
+
+
+def _fetch_kontan_query(
+    ticker: str,
+    query: str,
+    start_str: str,
+    end_str: str,
+    max_pages: int = 75,
+) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    scope = "MACRO_IHSG" if ticker == "^JKSE" else "TICKER_SPECIFIC"
+    empty_streak = 0
+    for page_idx in range(max_pages):
+        per_page = page_idx * 20
+        url = f"https://www.kontan.co.id/search/?search={requests.utils.quote(query)}&per_page={per_page}"
+        try:
+            r = requests.get(url, headers=HTTP_HEADERS, timeout=10)
+            if r.status_code != 200:
+                break
+            soup = BeautifulSoup(r.content, "html.parser")
+            items = soup.select("div.list-berita li, ul.list-berita li")
+            if not items:
+                empty_streak += 1
+                if empty_streak >= 2:
+                    break
+                continue
+            empty_streak = 0
+            oldest_on_page: Optional[str] = None
+            for li in items:
+                date_el = li.select_one(".font-gray, .fs14, div.ket")
+                pub_date = _parse_id_date(date_el.get_text(" ", strip=True) if date_el else li.get_text(" ", strip=True))
+                if not pub_date:
+                    continue
+                if oldest_on_page is None or pub_date < oldest_on_page:
+                    oldest_on_page = pub_date
+                a_tag = li.select_one("h1 a[href]") or li.select_one(".sp-hl a[href]") or li.select_one("a[href]")
+                if not a_tag:
+                    continue
+                href = (a_tag.get("href") or "").strip()
+                if href.startswith("//"):
+                    href = "https:" + href
+                if not href.startswith("http") or any(dom in href.lower() for dom in SKIP_DOMAINS):
+                    continue
+                title = re.sub(r"\s+", " ", a_tag.get_text(" ", strip=True)).strip()
+                if not title:
+                    img = a_tag.find("img", alt=True)
+                    title = re.sub(r"\s+", " ", img["alt"]).strip() if img else ""
+                if len(title) < 18:
+                    continue
+                if start_str <= pub_date <= end_str:
+                    out.append(
+                        {
+                            "ticker": ticker,
+                            "headline": title,
+                            "gnews_link": href,
+                            "published_at": pub_date,
+                            "source": "KONTAN",
+                            "scope": scope,
+                        }
+                    )
+            if oldest_on_page and oldest_on_page < start_str:
+                break
+            time.sleep(0.10)
+        except Exception:
+            break
+    return out
+
+
+def _fetch_detik_query(
+    ticker: str,
+    query: str,
+    start_str: str,
+    end_str: str,
+    max_pages: int = 60,
+) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    scope = "MACRO_IHSG" if ticker == "^JKSE" else "TICKER_SPECIFIC"
+    empty_streak = 0
+    for page in range(1, max_pages + 1):
+        url = (
+            f"https://www.detik.com/search/searchall?query={requests.utils.quote(query)}"
+            f"&siteid=29&sortby=time&page={page}"
+        )
+        try:
+            r = requests.get(url, headers=HTTP_HEADERS, timeout=10)
+            if r.status_code != 200:
+                break
+            soup = BeautifulSoup(r.content, "html.parser")
+            arts = soup.select("article")
+            if not arts:
+                empty_streak += 1
+                if empty_streak >= 2:
+                    break
+                continue
+            empty_streak = 0
+            oldest_on_page: Optional[str] = None
+            for art in arts:
+                ts_el = art.select_one("span[d-time]")
+                pub_date: Optional[str] = None
+                if ts_el and ts_el.get("d-time"):
+                    try:
+                        ts_val = int(ts_el["d-time"])
+                        pub_date = datetime.fromtimestamp(ts_val, tz=WIB).strftime("%Y-%m-%d")
+                    except Exception:
+                        pub_date = None
+                if not pub_date:
+                    continue
+                if oldest_on_page is None or pub_date < oldest_on_page:
+                    oldest_on_page = pub_date
+                a_tag = art.select_one(".media__title a[href]") or art.select_one("h3 a[href]") or art.select_one("a[href]")
+                if not a_tag:
+                    continue
+                href = (a_tag.get("href") or "").strip()
+                if not href.startswith("http") or any(dom in href.lower() for dom in SKIP_DOMAINS):
+                    continue
+                title = re.sub(r"\s+", " ", a_tag.get_text(" ", strip=True)).strip()
+                if not title:
+                    title = re.sub(r"\s+", " ", a_tag.get("dtr-ttl", "")).strip()
+                if len(title) < 18:
+                    continue
+                if start_str <= pub_date <= end_str:
+                    out.append(
+                        {
+                            "ticker": ticker,
+                            "headline": title,
+                            "gnews_link": href,
+                            "published_at": pub_date,
+                            "source": "detikFinance",
+                            "scope": scope,
+                        }
+                    )
+            if oldest_on_page and oldest_on_page < start_str:
+                break
+            time.sleep(0.10)
+        except Exception:
+            break
+    return out
+
+
+def _collect_direct_portal_index(start_dt: datetime, end_dt: datetime) -> Dict[str, List[Dict[str, Any]]]:
+    start_str = start_dt.strftime("%Y-%m-%d")
+    end_str = end_dt.strftime("%Y-%m-%d")
+    raw_by_tk: Dict[str, List[Dict[str, Any]]] = {tk: [] for tk in FEATURED_TICKERS}
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futs = []
+        for tk, queries in PORTAL_QUERIES.items():
+            for q in queries:
+                futs.append(ex.submit(_fetch_kontan_query, tk, q, start_str, end_str))
+                futs.append(ex.submit(_fetch_detik_query, tk, q, start_str, end_str))
+        for fut in as_completed(futs):
+            for art in fut.result():
+                raw_by_tk[art["ticker"]].append(art)
+    return raw_by_tk
+
+
+def _clean_article_body(html_text: Any) -> str:
     soup = BeautifulSoup(html_text, "html.parser")
     for tag in soup(["script", "style", "noscript", "header", "footer", "nav", "aside"]):
         tag.decompose()
@@ -320,14 +671,23 @@ def _decode_and_scrape_article(item: Dict[str, Any]) -> Optional[Dict[str, Any]]
     decoded_url = _decode_gnews_url(item["gnews_link"])
     if not decoded_url:
         return None
+    if decoded_url.startswith("//"):
+        decoded_url = "https:" + decoded_url
     low_url = decoded_url.lower()
     if any(dom in low_url for dom in SKIP_DOMAINS):
         return None
     try:
-        res = requests.get(decoded_url, headers=HTTP_HEADERS, timeout=6)
-        if res.status_code != 200 or not res.text:
+        res = requests.get(decoded_url, headers=HTTP_HEADERS, timeout=8, allow_redirects=True)
+        if res.status_code != 200 or not res.content:
             return None
-        body = _clean_article_body(res.text)
+        body = _clean_article_body(res.content)
+        if len(body) < 150 and ("kontan.co.id" in low_url or "detik.com" in low_url) and "page=all" not in low_url:
+            sep = "&" if "?" in decoded_url else "?"
+            res2 = requests.get(f"{decoded_url}{sep}page=all", headers=HTTP_HEADERS, timeout=8, allow_redirects=True)
+            if res2.status_code == 200 and res2.content:
+                body2 = _clean_article_body(res2.content)
+                if len(body2) > len(body):
+                    body = body2
         if len(body) < 150:
             return None
         # Pastikan bukan halaman blokir/captcha/bot-wall
@@ -350,7 +710,7 @@ def _decode_and_scrape_article(item: Dict[str, Any]) -> Optional[Dict[str, Any]]
 def _collect_rss_index(start_dt: datetime, end_dt: datetime) -> Dict[str, List[Dict[str, Any]]]:
     windows = _build_monthly_windows(start_dt, end_dt)
     raw_by_tk: Dict[str, List[Dict[str, Any]]] = {tk: [] for tk in FEATURED_TICKERS}
-    with ThreadPoolExecutor(max_workers=10) as ex:
+    with ThreadPoolExecutor(max_workers=2) as ex:
         futs = []
         for tk, q_list in RSS_QUERIES.items():
             for q_base, hl, gl, ceid in q_list:
@@ -359,6 +719,12 @@ def _collect_rss_index(start_dt: datetime, end_dt: datetime) -> Dict[str, List[D
         for fut in as_completed(futs):
             for art in fut.result():
                 raw_by_tk[art["ticker"]].append(art)
+
+    # Gabungkan dengan indeks portal langsung (Kontan & Detik Finance) agar tetap jalan meski Google News 503
+    print("Mengumpulkan indeks historis langsung dari portal berita Indonesia (Kontan & Detik Finance)...")
+    portal_by_tk = _collect_direct_portal_index(start_dt, end_dt)
+    for tk, items in portal_by_tk.items():
+        raw_by_tk[tk].extend(items)
 
     # Deduplikasi per ticker berdasarkan headline
     dedup_by_tk: Dict[str, List[Dict[str, Any]]] = {}
@@ -393,6 +759,33 @@ def _match_candidates_for_date(
     return [x[2] for x in matched]
 
 
+def _load_existing_clean_cache() -> Dict[str, Dict[str, List[Dict[str, Any]]]]:
+    if not os.path.exists(CACHE_PATH):
+        return {}
+    try:
+        with open(CACHE_PATH, "r", encoding="utf-8") as f:
+            cached = json.load(f)
+    except Exception:
+        return {}
+    if not cached.get("by_ticker_date"):
+        return {}
+    cleaned_cache: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+    for tk, dmap in cached["by_ticker_date"].items():
+        cleaned_cache[tk] = {}
+        for d_str, arts in dmap.items():
+            good = [
+                a for a in arts
+                if not _should_skip_source(a.get("source", ""))
+                and not any(dom in a.get("url", "").lower() for dom in SKIP_DOMAINS)
+                and not any(blk in a.get("body", "").lower() for blk in BAD_BODY_PHRASES)
+                and len(a.get("body", "")) >= 150
+            ]
+            has_tk = any(a.get("scope") == "TICKER_SPECIFIC" for a in good)
+            if len(good) >= 2 and (tk == "^JKSE" or has_tk):
+                cleaned_cache[tk][d_str] = good
+    return cleaned_cache
+
+
 def _load_or_scrape_real_news(
     price_frames: Dict[str, pd.DataFrame],
     refresh: bool = False,
@@ -402,40 +795,24 @@ def _load_or_scrape_real_news(
     Mengembalikan mapping: ticker -> {date_str: [scraped_articles...]}
     dengan cache lokal di data/real_historical_news_cache.json.
     """
-    if not refresh and os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, "r", encoding="utf-8") as f:
-            cached = json.load(f)
-        if cached.get("by_ticker_date"):
-            print(f"Memuat cache berita historis riil dari {CACHE_PATH}")
-            cleaned_cache: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
-            for tk, dmap in cached["by_ticker_date"].items():
-                cleaned_cache[tk] = {}
-                for d_str, arts in dmap.items():
-                    good = [
-                        a for a in arts
-                        if not _should_skip_source(a.get("source", ""))
-                        and not any(dom in a.get("url", "").lower() for dom in SKIP_DOMAINS)
-                        and not any(blk in a.get("body", "").lower() for blk in BAD_BODY_PHRASES)
-                        and len(a.get("body", "")) >= 150
-                    ]
-                    has_tk = any(a.get("scope") == "TICKER_SPECIFIC" for a in good)
-                    if len(good) >= 2 and (tk == "^JKSE" or has_tk):
-                        cleaned_cache[tk][d_str] = good
-            return cleaned_cache
+    existing_cache = _load_existing_clean_cache()
+    if not refresh and existing_cache:
+        print(f"Memuat cache berita historis riil dari {CACHE_PATH}")
+        return existing_cache
 
     all_dates = [df.index[0].to_pydatetime().replace(tzinfo=None) for df in price_frames.values()]
     end_dates = [df.index[-1].to_pydatetime().replace(tzinfo=None) for df in price_frames.values()]
     start_dt = min(all_dates) - timedelta(days=3)
     end_dt = max(end_dates) + timedelta(days=1)
 
-    print(f"Mengumpulkan indeks Google News RSS historis ({start_dt:%Y-%m-%d} s/d {end_dt:%Y-%m-%d})...")
+    print(f"Mengumpulkan indeks berita historis ({start_dt:%Y-%m-%d} s/d {end_dt:%Y-%m-%d})...")
     t0 = time.time()
     rss_by_tk = _collect_rss_index(start_dt, end_dt)
     for tk, items in rss_by_tk.items():
-        print(f"  RSS {tk}: {len(items)} kandidat artikel unik")
-    print(f"Indeks RSS selesai dalam {time.time() - t0:.1f}s")
+        print(f"  Indeks {tk}: {len(items)} kandidat artikel unik")
+    print(f"Pengumpulan indeks selesai dalam {time.time() - t0:.1f}s")
 
-    # Pilih kandidat hari bursa yang memiliki berita RSS (ambil ~56 hari merata per ticker agar setelah filter body >= 32 hari valid)
+    # Pilih kandidat hari bursa yang memiliki berita (ambil semua tanggal eligible agar cakupan maksimal)
     candidate_items_map: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
     unique_to_scrape: Dict[str, Dict[str, Any]] = {}
 
@@ -455,8 +832,7 @@ def _load_or_scrape_real_news(
                 if len(tk_hits) >= 1 and (len(tk_hits) + len(mac_hits)) >= 2:
                     eligible_dates.append(d_str)
 
-        # Ambil hingga 56 tanggal merata sebagai kandidat scrape
-        n_cand = min(len(eligible_dates), max(target_per_ticker + 24, 56))
+        n_cand = len(eligible_dates)
         if n_cand == 0:
             candidate_items_map[tk] = {}
             continue
@@ -475,7 +851,7 @@ def _load_or_scrape_real_news(
     print(f"Mendekode URL & mengekstrak isi artikel penuh untuk {len(unique_to_scrape)} artikel unik...")
     t1 = time.time()
     scraped_map: Dict[str, Dict[str, Any]] = {}
-    with ThreadPoolExecutor(max_workers=12) as ex:
+    with ThreadPoolExecutor(max_workers=6) as ex:
         fut_to_key = {
             ex.submit(_decode_and_scrape_article, art): u_key
             for u_key, art in unique_to_scrape.items()
@@ -492,12 +868,18 @@ def _load_or_scrape_real_news(
 
     print(f"Ekstraksi isi artikel selesai dalam {time.time() - t1:.1f}s: {len(scraped_map)}/{len(unique_to_scrape)} artikel valid")
 
-    by_ticker_date: Dict[str, Dict[str, List[Dict[str, Any]]]] = {}
+    if len(scraped_map) == 0 and existing_cache:
+        print("[WARN] Scrape baru menghasilkan 0 artikel valid — mempertahankan cache yang sudah ada agar data tidak hilang.")
+        return existing_cache
+
+    by_ticker_date: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
+        tk: dict(existing_cache.get(tk, {})) for tk in FEATURED_TICKERS
+    }
     for tk, date_dict in candidate_items_map.items():
-        by_ticker_date[tk] = {}
+        by_ticker_date.setdefault(tk, {})
         for d_str, bundle in date_dict.items():
-            valid_arts: List[Dict[str, Any]] = []
-            seen_h = set()
+            valid_arts: List[Dict[str, Any]] = list(by_ticker_date[tk].get(d_str, []))
+            seen_h = {a["headline"].lower()[:55] for a in valid_arts}
             for art in bundle:
                 u_key = f"{art['ticker']}|{art['published_at']}|{art['headline'][:60]}"
                 sc = scraped_map.get(u_key)
@@ -520,20 +902,24 @@ def _load_or_scrape_real_news(
             # Pastikan minimal 2 artikel riil (dan untuk saham individu minimal 1 ticker-specific)
             has_tk = any(a["scope"] == "TICKER_SPECIFIC" for a in valid_arts)
             if len(valid_arts) >= 2 and (tk == "^JKSE" or has_tk):
-                by_ticker_date[tk][d_str] = valid_arts[:4]
+                by_ticker_date[tk][d_str] = valid_arts[:6]
 
-    os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(
-            {
-                "scraped_at": datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB"),
-                "total_scraped_articles": len(scraped_map),
-                "by_ticker_date": by_ticker_date,
-            },
-            f,
-            ensure_ascii=False,
-            indent=2,
-        )
+    total_cached_articles = sum(
+        len(arts) for dmap in by_ticker_date.values() for arts in dmap.values()
+    )
+    if total_cached_articles > 0:
+        os.makedirs(os.path.dirname(CACHE_PATH), exist_ok=True)
+        with open(CACHE_PATH, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "scraped_at": datetime.now(WIB).strftime("%Y-%m-%d %H:%M:%S WIB"),
+                    "total_scraped_articles": max(len(scraped_map), total_cached_articles),
+                    "by_ticker_date": by_ticker_date,
+                },
+                f,
+                ensure_ascii=False,
+                indent=2,
+            )
     return by_ticker_date
 
 
@@ -569,6 +955,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
 
     for tk, meta in FEATURED_TICKERS.items():
         df = price_frames[tk]
+        trading_days = [d.strftime("%Y-%m-%d") for d in df.index]
         valid_df = df.iloc[22:-4].copy()
         date_to_row = {idx.strftime("%Y-%m-%d"): row for idx, row in valid_df.iterrows()}
 
@@ -585,7 +972,14 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
         prev_sent_head = 0.0
         for date_str in chosen_dates:
             row = date_to_row[date_str]
-            day_articles = news_by_tk_date[tk][date_str]
+            day_articles = annotate_articles(
+                news_by_tk_date[tk][date_str],
+                date_str,
+                trading_days,
+                w_fresh=1.0,
+                w_same=0.75,
+                decay=1.4,
+            )
 
             close_t = float(row["Close"])
             close_t1 = float(row["Next_Close"])
@@ -622,6 +1016,10 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                     "body": "",
                     "source": a["source"],
                     "scope": a["scope"],
+                    "time_weight": a.get("time_weight", 1.0),
+                    "session": a.get("session", "unknown"),
+                    "absorption_lag": a.get("absorption_lag", 0),
+                    "published_at_wib": a.get("published_at_wib", ""),
                 }
                 for a in day_articles
             ]
@@ -674,6 +1072,12 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
 
     # Urutkan kronologis untuk evaluasi out-of-sample yang jujur (tanpa kebocoran masa depan)
     all_records.sort(key=lambda r: (r["date"], r["ticker"]))
+
+    if len(all_records) < 10:
+        raise RuntimeError(
+            f"Data evaluasi terlalu sedikit ({len(all_records)} record). "
+            "Periksa koneksi internet atau jalankan tanpa --refresh untuk memakai cache."
+        )
 
     split_idx = int(len(all_records) * 0.60)
     train_recs = all_records[:split_idx]

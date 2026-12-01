@@ -150,11 +150,11 @@ BACKTEST_METRICS = {
     "note": (
         f"Membandingkan Headline dengan Isi Berita mengubah akurasi prediksi arah harga saham (t+1) dari "
         f"{_ACC_HEAD * 100:.1f}% (Hanya Headline) menjadi {_ACC_FULL * 100:.1f}% (Headline + Verifikasi Isi Berita) "
-        f"pada keseluruhan 224 hari bursa, serta {_TEST_ACC_HEAD * 100:.1f}% menjadi {_TEST_ACC_FULL * 100:.1f}% pada split uji out-of-sample."
+        f"pada keseluruhan {_DATA.get('total_samples', len(_RECORDS))} hari bursa, serta {_TEST_ACC_HEAD * 100:.1f}% menjadi {_TEST_ACC_FULL * 100:.1f}% pada split uji out-of-sample."
         + (
             " Catatan: dataset saat ini masih memakai korpus berita template terkontrol (bukan arsip berita historis riil)."
             if _IS_SYNTHETIC_NEWS
-            else " Menggunakan arsip berita historis riil yang di-scrape berdasarkan tanggal publikasi (published_at <= t)."
+            else " Menggunakan arsip berita historis riil yang di-scrape berdasarkan tanggal publikasi (published_at <= t) dengan pembobotan sesi bursa."
         )
     ),
 }
@@ -180,23 +180,23 @@ def _build_real_historical_events(records: List[Dict[str, Any]]) -> List[Dict[st
     specs = [
         (
             "ASII-2025-09-10",
-            "Diskon Kepanikan Clickbait IHSG & Arus Masuk Asing (ASII)",
-            "Judul Kontan menyoroti 'IHSG Anjlok 1,78%', namun isi artikel mengungkap saham berfundamental kuat tetap dibeli asing. Sistem memicu R09 (Clickbait Discount) + R03/R05/R07 -> BUY, dan ASII.JK naik +1,37% pada t+1.",
+            "Verifikasi Isi Berita di Tengah Kepanikan IHSG & Arus Masuk Asing (ASII)",
+            "Judul Kontan menyoroti 'IHSG Anjlok 1,78%', namun isi artikel mengungkap saham berfundamental kuat tetap dibeli asing (sentimen efektif +0,328 vs headline -0,008). Sistem memicu R03/R05/R07 -> BUY, dan ASII.JK naik +1,37% pada t+1.",
         ),
         (
             "BBRI-2025-02-24",
             "Tekanan Jual Asing & Risiko Fundamental Perbankan (BBRI)",
-            "Berita iNews.ID dan kumparan pada 24 Februari 2025 mengulas tekanan jual pasca-peluncuran Danantara di bawah MA-20 (-3,52%). Sistem memicu R02/R04/R06/R08/R14 -> SELL, dan BBRI.JK turun -3,06% pada t+1.",
+            "Berita iNews.ID dan kumparan pada 24 Februari 2025 mengulas tekanan jual pasca-peluncuran Danantara di bawah MA-20 (-3,52%). Sistem memicu R02/R04/R08/R14 -> SELL, dan BBRI.JK turun -3,06% pada t+1.",
         ),
         (
-            "TLKM-2025-02-28",
-            "Rebound Teknikal Area Jenuh Jual Pasca-Koreksi Dalam (TLKM)",
-            "Pada 28 Februari 2025, TLKM.JK berada -7,79% di bawah MA-20 (oversold) dengan RSI-14 36,7 saat sentimen mulai membaik. Sistem memicu R11 (Oversold Rebound) -> BUY, dan TLKM.JK menguat +2,13% pada t+1.",
+            "BMRI-2025-07-09",
+            "Diskon Clickbait & Rebound Teknikal Area Jenuh Jual (BMRI)",
+            "Pada 9 Juli 2025, BMRI.JK berada -4,51% di bawah MA-20 (oversold, RSI-14 36,4) dengan headline net sell asing (-0,023), namun isi berita mengungkap prospek positif (+0,298). Sistem memicu R09 (Clickbait Discount) + R11 (Oversold Rebound) -> BUY, dan BMRI.JK menguat +2,34% pada t+1.",
         ),
         (
             "ADRO-2025-10-16",
-            "Deteksi Risiko Tersembunyi di Isi Berita (Divergensi Judul vs Isi ADRO)",
-            "Judul KONTAN tampak netral-optimis ('Menengok Peluang dan Prospek Emiten Grup Adaro'), namun isi berita dan konteks pasar mengungkap tekanan jual. Sistem memicu R10 (Divergensi) + R04/R14 -> SELL, dan ADRO.JK turun -1,49% pada t+1.",
+            "Konfirmasi Tekanan Sektor Komoditas & Arus Keluar Asing (ADRO)",
+            "Judul KONTAN tampak netral ('Menengok Peluang dan Prospek Emiten Grup Adaro'), namun isi berita dan konteks pasar mengungkap tekanan jual (-0,345) di bawah MA-20 (-1,69%). Sistem memicu R04/R08/R14 -> SELL, dan ADRO.JK turun -1,49% pada t+1.",
         ),
     ]
     events: List[Dict[str, Any]] = []

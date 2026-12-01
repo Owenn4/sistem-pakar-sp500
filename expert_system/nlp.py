@@ -324,15 +324,39 @@ DOWN_WORDS = {
 }
 
 
+_PHRASE_PATTERNS: List[Tuple[str, re.Pattern, str]] = [
+    (k, re.compile(rf"\b{re.escape(k)}\b"), v)
+    for k, v in sorted(PHRASES.items(), key=lambda kv: -len(kv[0]))
+]
+_TOKEN_RE = re.compile(r"s&p|[a-z]+(?:-[a-z]+)?(?:'t)?")
+_DATELINE_RE = re.compile(
+    r"^(?:[a-z0-9.\-]+\.co\.id|[a-z0-9.\-]+\.com|jakarta|surabaya|bandung|medan)\s*(?:\([^)]+\))?\s*[-–,:]\s*",
+    re.IGNORECASE,
+)
+_BOILERPLATE_RE = re.compile(
+    r"(?:baca juga|simak juga|lihat juga|artikel ini telah tayang|saksikan video|pilihan redaksi|halaman selanjutnya|disclaimer|editor\s*:|reporter\s*:|penulis\s*:|sumber\s*:).*$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _clean_article_body(text: str) -> str:
+    """Membersihkan dateline media di awal dan boilerplate redaksi di akhir isi berita."""
+    if not text:
+        return ""
+    cleaned = _DATELINE_RE.sub("", str(text).strip())
+    cleaned = _BOILERPLATE_RE.sub("", cleaned).strip()
+    return cleaned if len(cleaned) > 20 else str(text).strip()
+
+
 def preprocess(text: str) -> List[str]:
     """Normalisasi teks, penggantian frasa multi-kata dengan batas kata, dan tokenisasi."""
     if not text:
         return []
     t = str(text).lower().replace("’", "'").replace("–", "-")
-    for k, v in sorted(PHRASES.items(), key=lambda kv: -len(kv[0])):
+    for k, pat, v in _PHRASE_PATTERNS:
         if k in t:
-            t = re.sub(rf"\b{re.escape(k)}\b", v, t)
-    raw_tokens = re.findall(r"s&p|[a-z]+(?:-[a-z]+)?(?:'t)?", t)
+            t = pat.sub(v, t)
+    raw_tokens = _TOKEN_RE.findall(t)
     # Normalisasi sufiks posesif/nominal Bahasa Indonesia '-nya' (misal: melemahnya -> melemah)
     norm_tokens: List[str] = []
     for tok in raw_tokens:
@@ -363,7 +387,7 @@ def _word_score(tokens: List[str], i: int) -> float:
     return max(-1.0, min(1.0, s))
 
 
-def headline_sentiment(text: str) -> Tuple[float, Dict[str, float]]:
+def headline_sentiment(text: str, is_body: bool = False) -> Tuple[float, Dict[str, float]]:
     """
     Menghitung (skor_sentimen_keseluruhan, {aspek: skor_aspek}) pada teks (Headline maupun Body).
     Skor berada pada rentang [-1.0, +1.0].
@@ -390,9 +414,12 @@ def headline_sentiment(text: str) -> Tuple[float, Dict[str, float]]:
                     if w in DOWN_WORDS and scores[near_idx] < 0:
                         scores[near_idx] = abs(scores[near_idx]) * 0.5
 
-    # Normalisasi dengan akar jumlah token yang bermuatan atau akar panjang teks agar teks panjang tidak terdilusi nol
+    # Normalisasi sublinear untuk teks panjang agar isi berita tidak mengalami saturasi skala dibanding headline
     active_count = sum(1 for sc in scores if sc != 0.0)
-    denom = max(1.0, math.sqrt(max(active_count * 2.2, min(len(tok), 16))))
+    if (is_body or len(tok) > 25) and active_count > 3:
+        denom = max(1.0, math.sqrt(max(active_count * 2.2, 16)) * ((active_count / 3.0) ** 0.25))
+    else:
+        denom = max(1.0, math.sqrt(max(active_count * 2.2, min(len(tok), 16))))
     overall = float(np.clip(sum(scores) / denom, -1.0, 1.0))
 
     asp: Dict[str, List[float]] = {}
@@ -519,8 +546,10 @@ def analyze_article_headline_vs_body(
         status_label = "Hanya Headline (Tanpa Isi)"
         explanation = "Isi berita terpisah tidak tersedia; menggunakan skor judul secara langsung."
         w_head, w_body = 1.0, 0.0
+        cleaned_body = ""
     else:
-        b_score, b_asp = headline_sentiment(body)
+        cleaned_body = _clean_article_body(body)
+        b_score, b_asp = headline_sentiment(cleaned_body, is_body=True)
         discrepancy = abs(h_score - b_score)
 
         # Deteksi 1: Headline Clickbait / Hiperbolis (Judul jauh lebih ekstrem/sensasional dibanding substansi isi)
@@ -581,12 +610,15 @@ def analyze_article_headline_vs_body(
         source_weight = 1.00
         source_tier = "Media Berita Umum"
 
-    evidence_snippet = extract_key_evidence_sentence(body, headline) if has_body else headline
+    evidence_snippet = extract_key_evidence_sentence(cleaned_body, headline) if has_body else headline
+    fear_source = cleaned_body if has_body else headline
+    has_fear_token = any(LEXICON.get(w, 0.0) <= -0.70 for w in preprocess(fear_source))
 
     return {
         "headline": headline,
         "body": body,
         "evidence_snippet": evidence_snippet,
+        "has_fear_token": has_fear_token,
         "source": source,
         "source_tier": source_tier,
         "source_weight": source_weight,

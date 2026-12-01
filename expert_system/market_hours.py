@@ -19,7 +19,7 @@ merefleksikan berita tersebut. Untuk prediksi arah close(t) -> close(t+1):
 import bisect
 import math
 from datetime import datetime, time
-from typing import Dict, List, Optional
+from typing import Collection, Dict, List, Optional
 
 MARKET_OPEN = time(9, 0)
 MARKET_CLOSE = time(16, 0)
@@ -32,10 +32,11 @@ def parse_wib(published_at_wib: str) -> Optional[datetime]:
         return None
 
 
-def classify_session(pub_dt: Optional[datetime], trading_days: List[str]) -> str:
+def classify_session(pub_dt: Optional[datetime], trading_days: Collection[str]) -> str:
     if pub_dt is None:
         return "unknown"
-    if pub_dt.strftime("%Y-%m-%d") not in set(trading_days):
+    td_set = trading_days if isinstance(trading_days, (set, frozenset)) else set(trading_days)
+    if pub_dt.strftime("%Y-%m-%d") not in td_set:
         return "non_trading"
     t = pub_dt.time()
     if t < MARKET_OPEN:
@@ -97,11 +98,16 @@ def annotate_articles(
     (information set yang benar-benar tersedia saat harga close t terbentuk).
     """
     out: List[Dict] = []
+    td_set = set(trading_days)
+    i_t = bisect.bisect_left(trading_days, t_date)
     for a in articles:
         pub_dt = parse_wib(a.get("published_at_wib", ""))
         pub_date = pub_dt.strftime("%Y-%m-%d") if pub_dt else a.get("published_at", t_date)
-        session = classify_session(pub_dt, trading_days)
-        lag = absorption_lag(pub_date, session, t_date, trading_days)
+        session = classify_session(pub_dt, td_set)
+        i_abs = bisect.bisect_left(trading_days, pub_date)
+        if session == "after_hours":
+            i_abs += 1
+        lag = i_t - i_abs
         if cutoff_at_close and lag < 0:
             continue
         b = dict(a)

@@ -73,7 +73,7 @@ def fear_level(x: float, t: float = 0.15) -> str:
 
 def credibility_level(clickbait_ratio: float, avg_discrepancy: float) -> str:
     """Klasifikasi kredibilitas berita terkalibrasi pada distribusi korpus berita finansial Indonesia."""
-    if clickbait_ratio >= 0.35 or avg_discrepancy >= 0.45:
+    if clickbait_ratio >= 0.35 or avg_discrepancy >= 0.38:
         return 'clickbait_heavy'
     if clickbait_ratio <= 0.15 and avg_discrepancy <= 0.25:
         return 'high_verified'
@@ -214,9 +214,13 @@ def make_facts(
                 asp_Buckets[k].append(v * art["source_weight"])
                 asp_time_w[k].append(art.get("time_weight", 1.0))
         # Fear diukur dari isi berita (jika ada) atau judul yang terkonfirmasi
-        check_text = art["body"] if art["body"] else art["headline"]
-        if any(LEXICON.get(w, 0.0) <= -0.70 for w in preprocess(check_text)):
-            fear_hits += 1
+        if "has_fear_token" in art:
+            if art["has_fear_token"]:
+                fear_hits += 1
+        else:
+            check_text = art["body"] if art["body"] else art["headline"]
+            if any(LEXICON.get(w, 0.0) <= -0.70 for w in preprocess(check_text)):
+                fear_hits += 1
 
     clickbait_count = sum(1 for a in analyzed_articles if a["verification_status"] == "CLICKBAIT_EXAGGERATED")
     confirmed_count = sum(1 for a in analyzed_articles if a["verification_status"] == "CONFIRMED_CONSISTENT")
