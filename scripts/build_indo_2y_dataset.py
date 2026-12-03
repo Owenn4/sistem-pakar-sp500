@@ -455,8 +455,10 @@ def _load_or_scrape_real_news(
                 if len(tk_hits) >= 1 and (len(tk_hits) + len(mac_hits)) >= 2:
                     eligible_dates.append(d_str)
 
-        # Ambil hingga 56 tanggal merata sebagai kandidat scrape
-        n_cand = min(len(eligible_dates), max(target_per_ticker + 24, 56))
+        # Ambil tanggal merata sebagai kandidat scrape.
+        # Scrape lebih banyak kandidat daripada target karena sebagian tanggal akan
+        # gugur (RSS kosong untuk tanggal lama, portal nge-block, isi artikel < 150 char).
+        n_cand = min(len(eligible_dates), max(int(target_per_ticker * 2.0) + 40, 300))
         if n_cand == 0:
             candidate_items_map[tk] = {}
             continue
@@ -865,6 +867,6 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--refresh", action="store_true", help="Scrape ulang berita historis dari Google News RSS")
-    parser.add_argument("--per-ticker", type=int, default=32, help="Jumlah hari bursa per ticker")
+    parser.add_argument("--per-ticker", type=int, default=143, help="Jumlah hari bursa per ticker (7 ticker x 143 = ~1000 sampel)")
     args = parser.parse_args()
     build_2y_evaluation(refresh=args.refresh, target_per_ticker=args.per_ticker)
