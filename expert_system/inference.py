@@ -12,6 +12,11 @@ from .nlp import ASPECT_LABELS_ID
 SENT_BASELINE_FULL = 0.0943
 SENT_BASELINE_HEAD = 0.0352
 
+# Bobot tie-breaker (Revisi-3 Tahap 2): (w_sentimen, w_tren, w_rsi)
+# tie_score = (sent - baseline) * w_sentimen - tren * w_tren - (rsi - 50) * w_rsi
+# w_tren > 0 berarti mean-reversion (Wira 2015; May 2017); w_tren < 0 berarti mengikuti tren (Murphy 1999).
+TIE_WEIGHTS = (0.35, 0.60, 0.003)  # dipilih pada validasi; sebelumnya (0.70, 0.30, 0.001)
+
 
 def combine_cf(a: float, b: float) -> float:
     """
@@ -35,9 +40,11 @@ def infer(
     rule_cfs: Optional[Dict[str, float]] = None,
     min_cf: Optional[float] = None,
     min_margin: Optional[float] = None,
+    rules: Optional[List[Tuple]] = None,
+    tie_weights: Optional[Tuple[float, float, float]] = None,
 ) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], Dict[str, Any]]:
     """
-    Forward chaining pada 14 aturan produksi IF-THEN + kombinasi Certainty Factor MYCIN.
+    Forward chaining pada 15 aturan produksi IF-THEN + kombinasi Certainty Factor MYCIN.
     Rumus kombinasi MYCIN (Wildan & Sari, 2022 [5]), lihat combine_cf():
         CF_gabungan = CF_1 + CF_2 * (1 - CF_1)   (untuk CF positif)
     CF aturan boleh negatif: aturan yang di data latih lebih sering salah daripada benar
@@ -61,7 +68,7 @@ def infer(
     gate_cf = MIN_CF if min_cf is None else min_cf
     gate_margin = MIN_MARGIN if min_margin is None else min_margin
 
-    for rule_tuple in RULES:
+    for rule_tuple in (RULES if rules is None else rules):
         rid, name, cond, act, c, src, if_text = rule_tuple[:7]
         human_reason = rule_tuple[7] if len(rule_tuple) > 7 else src
         if rule_cfs is not None:
@@ -188,7 +195,8 @@ def infer(
         rsi_val = float(raw_facts.get('rsi', 50.0)) if raw_facts else 50.0
 
         # Skor komposit tie-breaker: sentimen efektif vs baseline latih + mean-reversion jangka pendek (Wira 2015; May 2017)
-        tie_score = ((sent_eff - sent_baseline) * 0.70) - (trend_val * 0.30) - ((rsi_val - 50.0) * 0.001)
+        w_sent, w_trend, w_rsi = TIE_WEIGHTS if tie_weights is None else tie_weights
+        tie_score = ((sent_eff - sent_baseline) * w_sent) - (trend_val * w_trend) - ((rsi_val - 50.0) * w_rsi)
         trigger_note = (
             f"CF tertinggi {max_cf:.2f} < MIN_CF {gate_cf:.2f}"
             if max_cf < gate_cf

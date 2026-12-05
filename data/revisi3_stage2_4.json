@@ -1,0 +1,210 @@
+{
+  "selection_log": [
+    {
+      "step": "awal (Tahap 1)",
+      "val_accuracy": 0.4987
+    },
+    {
+      "step": "tambah R15",
+      "val_accuracy": 0.5113
+    },
+    {
+      "step": "tie-breaker (0.35, 0.6, 0.003)",
+      "val_accuracy": 0.5164
+    },
+    {
+      "step": "ambang {'sent': (-0.18, -0.02, 0.22, 0.36), 'trend': (-0.0338, -0.009, 0.009, 0.0338), 'rsi': (40.0, 47.0, 53.0, 60.0)}",
+      "val_accuracy": 0.5239
+    }
+  ],
+  "chosen": {
+    "extra_rules": [
+      "R15"
+    ],
+    "tie_weights": [
+      0.35,
+      0.6,
+      0.003
+    ],
+    "fuzzy": {
+      "sent": [
+        -0.18,
+        -0.02,
+        0.22,
+        0.36
+      ],
+      "trend": [
+        -0.0338,
+        -0.009,
+        0.009,
+        0.0338
+      ],
+      "rsi": [
+        40.0,
+        47.0,
+        53.0,
+        60.0
+      ]
+    },
+    "ihsg_alpha": 1.0
+  },
+  "metrics_before": {
+    "cf": {
+      "R01": 0.46,
+      "R02": 0.56,
+      "R03": 0.55,
+      "R04": 0.45,
+      "R05": 0.51,
+      "R06": 0.5,
+      "R07": 0.51,
+      "R08": 0.49,
+      "R09": 0.51,
+      "R10": 0.48,
+      "R11": 0.58,
+      "R12": 0.48,
+      "R13": 0.44,
+      "R14": 0.52
+    },
+    "train_full": {
+      "n": 1854,
+      "correct": 958,
+      "accuracy": 0.5167,
+      "ci95": [
+        0.494,
+        0.5394
+      ],
+      "p_value_vs_50": 0.0783,
+      "macro_f1": 0.5167,
+      "pred_buy_share": 0.4887
+    },
+    "val_full_in_sample": {
+      "n": 397,
+      "correct": 204,
+      "accuracy": 0.5139,
+      "ci95": [
+        0.4648,
+        0.5627
+      ],
+      "p_value_vs_50": 0.3079,
+      "macro_f1": 0.5126,
+      "pred_buy_share": 0.5164
+    },
+    "test_full": {
+      "n": 796,
+      "correct": 435,
+      "accuracy": 0.5465,
+      "ci95": [
+        0.5118,
+        0.5808
+      ],
+      "p_value_vs_50": 0.0048,
+      "macro_f1": 0.545,
+      "pred_buy_share": 0.5314
+    },
+    "test_headline_only": {
+      "n": 796,
+      "correct": 434,
+      "accuracy": 0.5452,
+      "ci95": [
+        0.5105,
+        0.5795
+      ],
+      "p_value_vs_50": 0.0059,
+      "macro_f1": 0.5452,
+      "pred_buy_share": 0.4774
+    },
+    "all_full": {
+      "n": 2650,
+      "correct": 1393,
+      "accuracy": 0.5257,
+      "ci95": [
+        0.5066,
+        0.5446
+      ],
+      "p_value_vs_50": 0.0044,
+      "macro_f1": 0.5256,
+      "pred_buy_share": 0.5015
+    },
+    "test_no_rule_share": 0.2814
+  },
+  "metrics_after": {
+    "cf": {
+      "R01": 0.46,
+      "R02": 0.56,
+      "R03": 0.53,
+      "R04": 0.45,
+      "R05": 0.5,
+      "R06": 0.5,
+      "R07": 0.51,
+      "R08": 0.49,
+      "R09": 0.51,
+      "R10": 0.49,
+      "R11": 0.56,
+      "R12": 0.5,
+      "R13": 0.44,
+      "R14": 0.55,
+      "R15": 0.51
+    },
+    "train_full": {
+      "n": 1854,
+      "correct": 954,
+      "accuracy": 0.5146,
+      "ci95": [
+        0.4918,
+        0.5373
+      ],
+      "p_value_vs_50": 0.1092,
+      "macro_f1": 0.5143,
+      "pred_buy_share": 0.4725
+    },
+    "val_full_in_sample": {
+      "n": 397,
+      "correct": 211,
+      "accuracy": 0.5315,
+      "ci95": [
+        0.4823,
+        0.58
+      ],
+      "p_value_vs_50": 0.1142,
+      "macro_f1": 0.5314,
+      "pred_buy_share": 0.5793
+    },
+    "test_full": {
+      "n": 796,
+      "correct": 451,
+      "accuracy": 0.5666,
+      "ci95": [
+        0.5319,
+        0.6006
+      ],
+      "p_value_vs_50": 0.0001,
+      "macro_f1": 0.5648,
+      "pred_buy_share": 0.5389
+    },
+    "test_headline_only": {
+      "n": 796,
+      "correct": 449,
+      "accuracy": 0.5641,
+      "ci95": [
+        0.5294,
+        0.5981
+      ],
+      "p_value_vs_50": 0.0002,
+      "macro_f1": 0.564,
+      "pred_buy_share": 0.4912
+    },
+    "all_full": {
+      "n": 2650,
+      "correct": 1405,
+      "accuracy": 0.5302,
+      "ci95": [
+        0.5112,
+        0.5491
+      ],
+      "p_value_vs_50": 0.001,
+      "macro_f1": 0.5302,
+      "pred_buy_share": 0.4925
+    },
+    "test_no_rule_share": 0.2299
+  }
+}

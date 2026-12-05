@@ -403,7 +403,7 @@ def apply_to_dataset(data, records, train, test, full_preds, head_preds, m) -> N
             "macro_f1": round(m["test_full"]["macro_f1"], 3),
             "type": "Expert System (FiGAS + Discrepancy + MYCIN, Out-of-Sample Test)",
             "explainable": True,
-            "description": "14 Aturan IF-THEN Ber-Referensi + CF MYCIN bertanda terkalibrasi pada 70% data latih.",
+            "description": "15 Aturan IF-THEN Ber-Referensi + CF MYCIN terkalibrasi pada 70% data latih (Revisi-3).",
         },
         {
             "model": "Logistic Regression (TF-IDF + Teknikal)",

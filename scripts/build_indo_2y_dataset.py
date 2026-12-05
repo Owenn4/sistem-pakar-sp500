@@ -1232,7 +1232,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 "macro_f1": round(f1_full_test, 3),
                 "type": "Expert System (FiGAS + Discrepancy + MYCIN, Out-of-Sample Test)",
                 "explainable": True,
-                "description": "14 Aturan IF-THEN Ber-Referensi + Verifikasi Headline vs Isi Berita pada split uji kronologis.",
+                "description": "15 Aturan IF-THEN Ber-Referensi + Verifikasi Headline vs Isi Berita pada split uji kronologis.",
             },
             {
                 "model": "Logistic Regression (TF-IDF + Teknikal)",
