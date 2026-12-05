@@ -13,11 +13,38 @@ SENT_BASELINE_FULL = 0.0943
 SENT_BASELINE_HEAD = 0.0352
 
 
-def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], Dict[str, Any]]:
+def combine_cf(a: float, b: float) -> float:
+    """
+    Rumus kombinasi Certainty Factor MYCIN lengkap (mendukung CF negatif / disbelief):
+        a, b >= 0 : a + b * (1 - a)
+        a, b <  0 : a + b * (1 + a)
+        beda tanda: (a + b) / (1 - min(|a|, |b|))
+    Untuk CF positif hasilnya identik dengan rumus CF_1 + CF_2 * (1 - CF_1) (Wildan & Sari, 2022 [5]).
+    """
+    if a >= 0.0 and b >= 0.0:
+        return a + b * (1.0 - a)
+    if a < 0.0 and b < 0.0:
+        return a + b * (1.0 + a)
+    denom = 1.0 - min(abs(a), abs(b))
+    return (a + b) / denom if denom > 0.0 else 0.0
+
+
+def infer(
+    F: Dict[str, str],
+    raw_facts: Optional[Dict[str, Any]] = None,
+    rule_cfs: Optional[Dict[str, float]] = None,
+    min_cf: Optional[float] = None,
+    min_margin: Optional[float] = None,
+) -> Tuple[str, Dict[str, float], List[Dict[str, Any]], Dict[str, Any]]:
     """
     Forward chaining pada 14 aturan produksi IF-THEN + kombinasi Certainty Factor MYCIN.
-    Rumus kombinasi MYCIN (Wildan & Sari, 2022 [5]):
-        CF_gabungan = CF_1 + CF_2 * (1 - CF_1)
+    Rumus kombinasi MYCIN (Wildan & Sari, 2022 [5]), lihat combine_cf():
+        CF_gabungan = CF_1 + CF_2 * (1 - CF_1)   (untuk CF positif)
+    CF aturan boleh negatif: aturan yang di data latih lebih sering salah daripada benar
+    mengurangi keyakinan pada aksinya sendiri. Aturan ber-CF 0 dinonaktifkan.
+
+    Parameter opsional rule_cfs / min_cf / min_margin dipakai skrip evaluasi untuk
+    menguji konfigurasi kalibrasi tanpa mengubah basis pengetahuan.
 
     Mengembalikan:
         best_decision: 'BUY' | 'SELL'
@@ -31,13 +58,20 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
     reasons_to_buy: List[str] = []
     reasons_to_sell: List[str] = []
 
+    gate_cf = MIN_CF if min_cf is None else min_cf
+    gate_margin = MIN_MARGIN if min_margin is None else min_margin
+
     for rule_tuple in RULES:
         rid, name, cond, act, c, src, if_text = rule_tuple[:7]
         human_reason = rule_tuple[7] if len(rule_tuple) > 7 else src
+        if rule_cfs is not None:
+            c = float(rule_cfs.get(rid, c))
+        if c == 0.0:
+            continue  # aturan dinonaktifkan oleh kalibrasi
 
         if cond(F):
             prev_cf = cf[act]
-            new_cf = prev_cf + c * (1.0 - prev_cf)
+            new_cf = combine_cf(prev_cf, c)
             cf[act] = new_cf
 
             rule_entry = {
@@ -56,14 +90,20 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
                 "rule_name": name,
                 "rule_cf": c,
                 "prev_cf": round(prev_cf, 4),
-                "formula": f"{prev_cf:.2f} + {c:.2f} × (1 - {prev_cf:.2f}) = {new_cf:.2f}",
+                "formula": (
+                    f"{prev_cf:.2f} + {c:.2f} × (1 - {prev_cf:.2f}) = {new_cf:.2f}"
+                    if prev_cf >= 0.0 and c >= 0.0
+                    else f"MYCIN({prev_cf:.2f}, {c:+.2f}) = {new_cf:.2f}"
+                ),
                 "result_cf": round(new_cf, 4),
             })
 
-            if act == 'BUY':
-                reasons_to_buy.append(f"[{rid} - {name}] {human_reason}")
-            else:
-                reasons_to_sell.append(f"[{rid} - {name}] {human_reason}")
+            # Hanya aturan ber-CF positif yang menjadi alasan pendukung aksinya.
+            if c > 0.0:
+                if act == 'BUY':
+                    reasons_to_buy.append(f"[{rid} - {name}] {human_reason}")
+                else:
+                    reasons_to_sell.append(f"[{rid} - {name}] {human_reason}")
 
     # Tambahkan alasan berbasis data faktual dari raw_facts jika tersedia
     headline_vs_body_insight = ""
@@ -116,7 +156,7 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
     has_body_articles = any(bool(a.get('body')) for a in articles_analysis)
     sent_baseline = SENT_BASELINE_FULL if has_body_articles else SENT_BASELINE_HEAD
 
-    if buy_cf > sell_cf and max_cf >= MIN_CF and margin >= MIN_MARGIN:
+    if buy_cf > sell_cf and max_cf >= gate_cf and margin >= gate_margin:
         best = 'BUY'
         if margin >= 0.35:
             confidence_tier = "Sangat Kuat"
@@ -128,7 +168,7 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
             f"Rekomendasi BUY terpilih dengan CF {buy_cf:.2f} mengungguli SELL (CF {sell_cf:.2f}) "
             f"dengan selisih keyakinan +{margin:.2f} (Kategori: {confidence_tier})."
         )
-    elif sell_cf > buy_cf and max_cf >= MIN_CF and margin >= MIN_MARGIN:
+    elif sell_cf > buy_cf and max_cf >= gate_cf and margin >= gate_margin:
         best = 'SELL'
         if margin >= 0.35:
             confidence_tier = "Sangat Kuat"
@@ -150,9 +190,9 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
         # Skor komposit tie-breaker: sentimen efektif vs baseline latih + mean-reversion jangka pendek (Wira 2015; May 2017)
         tie_score = ((sent_eff - sent_baseline) * 0.70) - (trend_val * 0.30) - ((rsi_val - 50.0) * 0.001)
         trigger_note = (
-            f"CF tertinggi {max_cf:.2f} < MIN_CF {MIN_CF:.2f}"
-            if max_cf < MIN_CF
-            else f"selisih CF {margin:.2f} < MIN_MARGIN {MIN_MARGIN:.2f}"
+            f"CF tertinggi {max_cf:.2f} < MIN_CF {gate_cf:.2f}"
+            if max_cf < gate_cf
+            else f"selisih CF {margin:.2f} < MIN_MARGIN {gate_margin:.2f}"
         )
         if tie_score >= 0.0:
             best = 'BUY'
@@ -201,8 +241,8 @@ def infer(F: Dict[str, str], raw_facts: Optional[Dict[str, Any]] = None) -> Tupl
         "primary_reasons": primary_reasons,
         "counter_reasons": counter_reasons,
         "compounding_steps": compounding_steps,
-        "min_cf_threshold": MIN_CF,
-        "min_margin_threshold": MIN_MARGIN,
+        "min_cf_threshold": gate_cf,
+        "min_margin_threshold": gate_margin,
         "margin": round(abs(cf['BUY'] - cf['SELL']), 4),
     }
 
