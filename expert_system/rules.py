@@ -191,22 +191,22 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
     (
         'R07',
         'Momentum Positif Sektor Komoditas, Industri & Makro',
-        lambda F: F['comm'] == 'pos' and F['econ'] != 'neg' and F['sent'] in ('pos', 'very_pos') and F['trend'] != 'overextended',
+        lambda F: F['comm'] == 'pos' and F['econ'] != 'neg' and F['sent'] == 'very_pos' and F['trend'] != 'overextended' and F['rsi'] != 'overbought',
         'BUY',
-        0.51,
+        0.42,
         'Barbaglia, Consoli & Manzan (2023) [1]; O\'Neil (2009) [11]; Bi (2022) [4]',
-        "IF sektor_komoditas = pos AND ekonomi ≠ neg AND sentimen_isi ∈ {pos, very_pos} AND tren ≠ overextended",
-        "Penguatan harga komoditas ekspor utama Indonesia (batu bara, nikel, CPO) yang didukung kondisi makro stabil mendorong akselerasi pendapatan emiten sektor riil."
+        "IF sektor_komoditas = pos AND ekonomi ≠ neg AND sentimen_isi = very_pos AND tren ≠ overextended AND rsi ≠ overbought",
+        "Penguatan harga komoditas ekspor utama Indonesia (batu bara, nikel, CPO) yang didukung kondisi makro stabil serta sentimen sangat positif mendorong akselerasi pendapatan emiten sektor riil."
     ),
     (
         'R08',
         'Perlambatan Sektor Komoditas, Manufaktur & Makroekonomi',
-        lambda F: F['comm'] == 'neg' and (F['econ'] == 'neg' or F['sent'] in ('neg', 'very_neg')),
+        lambda F: F['comm'] == 'neg' and F['econ'] == 'neg' and F['sent'] in ('neg', 'very_neg') and F['trend'] == 'down',
         'SELL',
-        0.49,
+        0.47,
         'Barbaglia et al. (2023) [1]; Consoli et al. (2022) [3]',
-        "IF sektor_komoditas = neg AND (ekonomi = neg OR sentimen_isi ∈ {neg, very_neg})",
-        "Pelemahan harga komoditas global dan melambatnya aktivitas industri/ekspor menekan margin keuntungan emiten sektor riil di BEI."
+        "IF sektor_komoditas = neg AND ekonomi = neg AND sentimen_isi ∈ {neg, very_neg} AND tren = down",
+        "Pelemahan harga komoditas global dan perlambatan makro yang terkonfirmasi sentimen negatif serta tren turun di bawah MA-20 menekan margin emiten sektor riil di BEI."
     ),
     (
         'R09',
@@ -270,13 +270,13 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
     ),
     (
         'R15',
-        'Pantulan Teknikal Zona RSI Bearish (Sentimen Tidak Negatif)',
-        lambda F: F['rsi'] == 'bearish' and F['sent'] not in ('neg', 'very_neg'),
+        'Kapitulasi Volatilitas Tinggi & Tren Turun (Panic Rebound)',
+        lambda F: F['vol'] == 'high' and F['trend'] in ('down', 'oversold'),
         'BUY',
-        0.51,
-        'Wilder (1978) [9]; Wira (2015) [13]; May (2017) [12]',
-        "IF rsi = bearish AND sentimen_isi ∉ {neg, very_neg}",
-        "RSI-14 berada di zona lemah (bearish) tanpa tekanan berita negatif, sehingga peluang pantulan harga jangka pendek lebih besar daripada kelanjutan penurunan."
+        0.52,
+        'Maghyereh & Abdoh (2022) [2]; May (2017) [12]; Wira (2015) [13]',
+        "IF volatilitas = high AND tren ∈ {down, oversold}",
+        "Volatilitas harian tinggi (≥ 2,5%) di tengah tren turun atau jenuh jual mencerminkan kapitulasi jual jangka pendek dengan peluang pantulan teknikal (mean-reversion)."
     ),
 ]
 

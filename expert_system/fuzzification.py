@@ -33,15 +33,17 @@ def asp_level(x: float, t: float = 0.035) -> str:
     return 'neg' if x <= -t else 'pos' if x >= t else 'none'
 
 
-# Ambang fuzzifikasi yang dapat dikalibrasi (Revisi-3 Tahap 3).
+# Ambang fuzzifikasi yang dapat dikalibrasi (Revisi-3 Tahap 3 & Eksperimen Volatilitas BEI).
 # sent  : (very_neg, neg, pos, very_pos) untuk sentimen efektif
 # trend : (oversold, down, up, overextended) jarak harga terhadap MA-20
 # rsi   : (oversold, bearish, bullish, overbought) RSI-14
+# vol   : (low, high) volatilitas harian 20 hari terkalibrasi distribusi BEI (mean ~0.021)
 FUZZY_PARAMS: Dict[str, tuple] = {
     'sent': (-0.18, -0.02, 0.22, 0.36),
     # Revisi-3 Tahap 3 (dipilih pada validasi): tren 0.75x ambang lama, RSI (40, 47, 53, 60)
     'trend': (-0.0338, -0.009, 0.009, 0.0338),
     'rsi': (40.0, 47.0, 53.0, 60.0),
+    'vol': (0.014, 0.025),
 }
 
 # Porsi skor efektif (judul + isi) untuk IHSG; sisanya diambil dari skor judul (Revisi-3 Tahap 4).
@@ -81,8 +83,10 @@ def delta_level(x: float, t: float = 0.03) -> str:
     return 'improving' if x >= t else 'deteriorating' if x <= -t else 'stable'
 
 
-def vol_level(x: float) -> str:
-    return 'high' if x >= 0.016 else 'low' if x <= 0.007 else 'normal'
+def vol_level(x: float, th: tuple = None) -> str:
+    """Fuzzifikasi volatilitas 20 hari terkalibrasi distribusi emiten BEI."""
+    v_lo, v_hi = th or FUZZY_PARAMS['vol']
+    return 'high' if x >= v_hi else 'low' if x <= v_lo else 'normal'
 
 
 def fear_level(x: float, t: float = 0.15) -> str:
@@ -111,7 +115,7 @@ def fuzzify(f: Dict[str, Any], params: Dict[str, tuple] = None) -> Dict[str, str
         'delta': delta_level(f.get('sent_delta', 0.0), t=0.03),
         'trend': trend_level(f.get('trend', 0.0), p['trend']),
         'rsi': rsi_level(f.get('rsi', 50.0), p['rsi']),
-        'vol': vol_level(f.get('vol', 0.010)),
+        'vol': vol_level(f.get('vol', 0.010), p.get('vol')),
         'fear': fear_level(f.get('fear', 0.0)),
         'credibility': credibility_level(f.get('clickbait_ratio', 0.0), f.get('avg_discrepancy', 0.0)),
         'mon': asp_level(f.get('a_monetary', 0.0), 0.035),

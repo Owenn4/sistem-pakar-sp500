@@ -181,12 +181,12 @@ def _build_real_historical_events(records: List[Dict[str, Any]]) -> List[Dict[st
         (
             "ASII-2025-09-10",
             "Verifikasi Isi Berita di Tengah Kepanikan IHSG & Arus Masuk Asing (ASII)",
-            "Judul Kontan menyoroti 'IHSG Anjlok 1,78%', namun isi artikel mengungkap saham berfundamental kuat tetap dibeli asing (sentimen efektif +0,328 vs headline -0,008). Sistem memicu R03/R05/R07 -> BUY, dan ASII.JK naik +1,37% pada t+1.",
+            "Judul Kontan menyoroti 'IHSG Anjlok 1,78%', namun isi artikel mengungkap saham berfundamental kuat tetap dibeli asing (sentimen efektif +0,328 vs headline -0,008). Sistem memicu R03/R05 -> BUY, dan ASII.JK naik +1,37% pada t+1.",
         ),
         (
             "BBRI-2025-02-24",
             "Tekanan Jual Asing & Risiko Fundamental Perbankan (BBRI)",
-            "Berita iNews.ID dan kumparan pada 24 Februari 2025 mengulas tekanan jual pasca-peluncuran Danantara di bawah MA-20 (-3,52%). Sistem memicu R02/R04/R08/R14 -> SELL, dan BBRI.JK turun -3,06% pada t+1.",
+            "Berita iNews.ID dan kumparan pada 24 Februari 2025 mengulas tekanan jual pasca-peluncuran Danantara di bawah MA-20 (-3,52%). Sistem memicu R02 (Tekanan Inflasi & Pengetatan Suku Bunga) -> SELL, dan BBRI.JK turun -3,06% pada t+1.",
         ),
         (
             "BMRI-2025-07-09",
@@ -196,7 +196,7 @@ def _build_real_historical_events(records: List[Dict[str, Any]]) -> List[Dict[st
         (
             "ADRO-2025-10-16",
             "Konfirmasi Tekanan Sektor Komoditas & Arus Keluar Asing (ADRO)",
-            "Judul KONTAN tampak netral ('Menengok Peluang dan Prospek Emiten Grup Adaro'), namun isi berita dan konteks pasar mengungkap tekanan jual (-0,345) di bawah MA-20 (-1,69%). Sistem memicu R04/R08/R14 -> SELL, dan ADRO.JK turun -1,49% pada t+1.",
+            "Judul KONTAN tampak netral ('Menengok Peluang dan Prospek Emiten Grup Adaro'), namun isi berita dan konteks pasar mengungkap tekanan jual (-0,345) di bawah MA-20 (-1,69%). Sistem memicu R04/R08/R14 (CF SELL dominan mengalahkan R15) -> SELL, dan ADRO.JK turun -1,49% pada t+1.",
         ),
     ]
     events: List[Dict[str, Any]] = []

@@ -230,6 +230,17 @@ def infer(
     primary_reasons = reasons_to_buy if best == 'BUY' else reasons_to_sell
     counter_reasons = reasons_to_sell if best == 'BUY' else reasons_to_buy
 
+    buy_rule_count = sum(1 for r in fired if r["action"] == "BUY" and r["rule_cf"] > 0)
+    sell_rule_count = sum(1 for r in fired if r["action"] == "SELL" and r["rule_cf"] > 0)
+    net_rule_consensus = abs(buy_rule_count - sell_rule_count)
+    conviction_level = (
+        "Sangat Kuat (Konsensus >= 3 Aturan)"
+        if net_rule_consensus >= 3
+        else "Kuat (Konsensus >= 2 Aturan)"
+        if net_rule_consensus >= 2
+        else "Moderat"
+    )
+
     executive_summary = (
         f"Sistem Pakar merekomendasikan {best} (CF: {cf[best]:.2f} - {confidence_tier}). "
         + (primary_reasons[0] if primary_reasons else resolution_reason)
@@ -239,6 +250,10 @@ def infer(
         "raw_winner": best,
         "final_decision": best,
         "confidence_tier": confidence_tier,
+        "conviction_level": conviction_level,
+        "net_rule_consensus": net_rule_consensus,
+        "buy_rule_count": buy_rule_count,
+        "sell_rule_count": sell_rule_count,
         "low_confidence_fallback": low_confidence_fallback,
         "sent_baseline": sent_baseline,
         "resolution_reason": resolution_reason,
