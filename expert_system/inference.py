@@ -5,17 +5,17 @@ sesuai masukan Dosen Penguji Sistem Pakar.
 """
 
 from typing import Dict, Any, List, Tuple, Optional
-from .rules import RULES, MIN_CF, MIN_MARGIN
+from .rules import RULES, MIN_CF, MIN_MARGIN, PURE_NEWS_RULES, LOW_NEWS_CF_SCALE
 from .nlp import ASPECT_LABELS_ID
 
 # Baseline sentimen rata-rata pada split latih kronologis (1.590 hari bursa, ALIGN market hours)
 SENT_BASELINE_FULL = 0.0943
 SENT_BASELINE_HEAD = 0.0352
 
-# Bobot tie-breaker (Revisi-3 Tahap 2): (w_sentimen, w_tren, w_rsi)
+# Bobot tie-breaker (dikaji pada split validasi): (w_sentimen, w_tren, w_rsi)
 # tie_score = (sent - baseline) * w_sentimen - tren * w_tren - (rsi - 50) * w_rsi
 # w_tren > 0 berarti mean-reversion (Wira 2015; May 2017); w_tren < 0 berarti mengikuti tren (Murphy 1999).
-TIE_WEIGHTS = (0.35, 0.60, 0.003)  # dipilih pada validasi; sebelumnya (0.70, 0.30, 0.001)
+TIE_WEIGHTS = (0.25, 0.60, 0.002)  # dipilih pada validasi Experiment; sebelumnya (0.35, 0.60, 0.003)
 
 
 def combine_cf(a: float, b: float) -> float:
@@ -67,6 +67,8 @@ def infer(
 
     gate_cf = MIN_CF if min_cf is None else min_cf
     gate_margin = MIN_MARGIN if min_margin is None else min_margin
+    n_articles = int(raw_facts.get('n', 0)) if raw_facts else 0
+    low_news_dampened = (0 < n_articles <= 2)
 
     for rule_tuple in (RULES if rules is None else rules):
         rid, name, cond, act, c, src, if_text = rule_tuple[:7]
@@ -75,6 +77,8 @@ def infer(
             c = float(rule_cfs.get(rid, c))
         if c == 0.0:
             continue  # aturan dinonaktifkan oleh kalibrasi
+        if low_news_dampened and rid in PURE_NEWS_RULES:
+            c = round(c * LOW_NEWS_CF_SCALE, 2)
 
         if cond(F):
             prev_cf = cf[act]
@@ -255,6 +259,7 @@ def infer(
         "buy_rule_count": buy_rule_count,
         "sell_rule_count": sell_rule_count,
         "low_confidence_fallback": low_confidence_fallback,
+        "low_news_dampened": low_news_dampened,
         "sent_baseline": sent_baseline,
         "resolution_reason": resolution_reason,
         "executive_summary": executive_summary,

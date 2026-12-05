@@ -53,8 +53,8 @@ def test_2y_dataset_accuracy_and_clickbait_improvement():
     assert metrics["accuracy_full"] > 0.50
     assert metrics["test_accuracy_full"] > 0.52
     assert metrics["accuracy_full"] > metrics["accuracy_headline_only"]
-    # Split kronologis 70:30 (uji 796 hari): Full (57.9%) mengungguli
-    # Headline-Only (57.3%), Logistic Regression (53.4%), dan Random Forest (50.0%).
+    # Split kronologis 70:30 (uji 796 hari): Full (57.8%) mengungguli
+    # Headline-Only (56.8%), Logistic Regression (53.4%), dan Random Forest (50.0%).
     assert metrics["test_accuracy_full"] >= metrics["test_accuracy_headline_only"] - 0.005
     rf_rows = [m for m in data.get("model_comparison", []) if "Random Forest" in m.get("model", "")]
     if rf_rows:

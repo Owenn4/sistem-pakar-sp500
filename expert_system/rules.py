@@ -241,22 +241,22 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
     (
         'R12',
         'Risiko Koreksi Ambil Untung pada Area Jenuh Beli (Overbought)',
-        lambda F: (F['trend'] == 'overextended' or F['rsi'] == 'overbought') and (F['sent'] in ('neg', 'very_neg') or F['delta'] != 'improving' or F['sent'] == 'very_pos'),
+        lambda F: (F['trend'] == 'overextended' or F['rsi'] == 'overbought') and (F['sent'] in ('neg', 'very_neg') or F['delta'] == 'deteriorating' or (F['rsi'] == 'overbought' and F['sent'] == 'very_pos')),
         'SELL',
-        0.50,
+        0.51,
         'Wilder (1978) [9]; Murphy (1999) [8]; May (2017) [12]; Maghyereh & Abdoh (2022) [2]',
-        "IF (tren = overextended OR rsi = overbought) AND (sentimen memburuk OR momentum tidak menguat OR euforia ekstrem)",
-        "Harga saham telah naik terlalu tinggi melampaui MA-20 atau RSI-14 ≥ 68 (jenuh beli/overbought), sehingga disiplin trader menyarankan ambil untung sebelum koreksi FOMO."
+        "IF (tren = overextended OR rsi = overbought) AND (sentimen_isi ∈ {neg, very_neg} OR delta = deteriorating OR (rsi = overbought AND sentimen_isi = very_pos))",
+        "Harga saham telah naik melampaui MA-20 atau RSI-14 jenuh beli disertai pelemahan sentimen/momentum atau euforia ekstrem, sehingga disiplin trader menyarankan ambil untung sebelum koreksi."
     ),
     (
         'R13',
         'Konfirmasi Tren Naik Sehat & Akselerasi Sentimen Positif',
-        lambda F: (F['sent'] == 'very_pos' or (F['sent'] == 'pos' and F['delta'] == 'improving')) and F['trend'] == 'up' and F['rsi'] != 'overbought',
+        lambda F: F['sent'] == 'very_pos' and F['trend'] == 'up' and F['rsi'] not in ('bullish', 'overbought'),
         'BUY',
-        0.44,
+        0.35,
         'O\'Neil (2009) [11]; Murphy (1999) [8]; Wira (2015) [13]; Bi (2022) [4]',
-        "IF (sentimen_isi = very_pos OR (sentimen_isi = pos AND delta = improving)) AND tren = up AND rsi ≠ overbought",
-        "Sentimen isi berita yang kuat dan membaik terkonfirmasi oleh tren harga naik di atas MA-20 (Market Direction positif) serta belum memasuki zona jenuh beli."
+        "IF sentimen_isi = very_pos AND tren = up AND rsi ∉ {bullish, overbought}",
+        "Sentimen isi berita yang sangat positif terkonfirmasi oleh tren harga naik di atas MA-20 sementara RSI-14 masih memiliki ruang naik sebelum area jenuh beli."
     ),
     (
         'R14',
@@ -282,3 +282,7 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
 
 MIN_CF = 0.25
 MIN_MARGIN = 0.05
+
+# Aturan yang murni bertumpu pada teks berita (diredam saat jumlah berita harian minim, n <= 2)
+PURE_NEWS_RULES = frozenset({'R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R07', 'R08', 'R09', 'R10', 'R13'})
+LOW_NEWS_CF_SCALE = 0.60
