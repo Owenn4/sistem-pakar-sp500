@@ -11,122 +11,122 @@
       "2026-11-23"
     ],
     "laplace_k": 6.0,
-    "reproduction_rate_current_config": 0.983
+    "reproduction_rate_current_config": 0.9879
   },
   "selection_on_validation": [
     {
       "scheme": "laplace_pos",
       "min_cf": 0.25,
       "min_margin": 0.05,
-      "val_accuracy": 0.5365
+      "val_accuracy": 0.539
     },
     {
       "scheme": "drop",
       "min_cf": 0.0,
       "min_margin": 0.0,
-      "val_accuracy": 0.5139
+      "val_accuracy": 0.5239
     },
     {
       "scheme": "drop",
       "min_cf": 0.0,
       "min_margin": 0.02,
-      "val_accuracy": 0.5139
+      "val_accuracy": 0.5264
     },
     {
       "scheme": "drop",
       "min_cf": 0.0,
       "min_margin": 0.05,
-      "val_accuracy": 0.5139
+      "val_accuracy": 0.5189
     },
     {
       "scheme": "drop",
       "min_cf": 0.03,
       "min_margin": 0.0,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "drop",
-      "min_cf": 0.03,
-      "min_margin": 0.02,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "drop",
-      "min_cf": 0.03,
-      "min_margin": 0.05,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "drop",
-      "min_cf": 0.06,
-      "min_margin": 0.0,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "drop",
-      "min_cf": 0.06,
-      "min_margin": 0.02,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "drop",
-      "min_cf": 0.06,
-      "min_margin": 0.05,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "signed",
-      "min_cf": 0.0,
-      "min_margin": 0.0,
-      "val_accuracy": 0.4685
-    },
-    {
-      "scheme": "signed",
-      "min_cf": 0.0,
-      "min_margin": 0.02,
-      "val_accuracy": 0.4761
-    },
-    {
-      "scheme": "signed",
-      "min_cf": 0.0,
-      "min_margin": 0.05,
-      "val_accuracy": 0.4962
-    },
-    {
-      "scheme": "signed",
-      "min_cf": 0.03,
-      "min_margin": 0.0,
-      "val_accuracy": 0.5139
-    },
-    {
-      "scheme": "signed",
-      "min_cf": 0.03,
-      "min_margin": 0.02,
       "val_accuracy": 0.5164
     },
     {
+      "scheme": "drop",
+      "min_cf": 0.03,
+      "min_margin": 0.02,
+      "val_accuracy": 0.5189
+    },
+    {
+      "scheme": "drop",
+      "min_cf": 0.03,
+      "min_margin": 0.05,
+      "val_accuracy": 0.5189
+    },
+    {
+      "scheme": "drop",
+      "min_cf": 0.06,
+      "min_margin": 0.0,
+      "val_accuracy": 0.5239
+    },
+    {
+      "scheme": "drop",
+      "min_cf": 0.06,
+      "min_margin": 0.02,
+      "val_accuracy": 0.5264
+    },
+    {
+      "scheme": "drop",
+      "min_cf": 0.06,
+      "min_margin": 0.05,
+      "val_accuracy": 0.5264
+    },
+    {
+      "scheme": "signed",
+      "min_cf": 0.0,
+      "min_margin": 0.0,
+      "val_accuracy": 0.4912
+    },
+    {
+      "scheme": "signed",
+      "min_cf": 0.0,
+      "min_margin": 0.02,
+      "val_accuracy": 0.4912
+    },
+    {
+      "scheme": "signed",
+      "min_cf": 0.0,
+      "min_margin": 0.05,
+      "val_accuracy": 0.529
+    },
+    {
+      "scheme": "signed",
+      "min_cf": 0.03,
+      "min_margin": 0.0,
+      "val_accuracy": 0.5214
+    },
+    {
+      "scheme": "signed",
+      "min_cf": 0.03,
+      "min_margin": 0.02,
+      "val_accuracy": 0.5239
+    },
+    {
       "scheme": "signed",
       "min_cf": 0.03,
       "min_margin": 0.05,
-      "val_accuracy": 0.5164
+      "val_accuracy": 0.5239
     },
     {
       "scheme": "signed",
       "min_cf": 0.06,
       "min_margin": 0.0,
-      "val_accuracy": 0.5139
+      "val_accuracy": 0.529
     },
     {
       "scheme": "signed",
       "min_cf": 0.06,
       "min_margin": 0.02,
-      "val_accuracy": 0.5164
+      "val_accuracy": 0.5315
     },
     {
       "scheme": "signed",
       "min_cf": 0.06,
       "min_margin": 0.05,
-      "val_accuracy": 0.5164
+      "val_accuracy": 0.5315
     }
   ],
   "chosen": {
@@ -136,60 +136,60 @@
   },
   "rule_stats_train": {
     "R01": {
-      "fired": 192,
-      "correct": 89
+      "fired": 201,
+      "correct": 96
     },
     "R02": {
-      "fired": 194,
-      "correct": 108
+      "fired": 209,
+      "correct": 116
     },
     "R03": {
-      "fired": 192,
-      "correct": 101
-    },
-    "R04": {
-      "fired": 58,
-      "correct": 26
-    },
-    "R05": {
-      "fired": 210,
+      "fired": 196,
       "correct": 105
     },
+    "R04": {
+      "fired": 57,
+      "correct": 25
+    },
+    "R05": {
+      "fired": 221,
+      "correct": 114
+    },
     "R06": {
-      "fired": 105,
-      "correct": 53
+      "fired": 117,
+      "correct": 61
     },
     "R07": {
-      "fired": 53,
+      "fired": 55,
       "correct": 22
     },
     "R08": {
-      "fired": 13,
+      "fired": 14,
       "correct": 6
     },
     "R09": {
-      "fired": 39,
+      "fired": 41,
       "correct": 20
     },
     "R10": {
-      "fired": 29,
-      "correct": 14
+      "fired": 28,
+      "correct": 12
     },
     "R11": {
-      "fired": 229,
-      "correct": 129
+      "fired": 225,
+      "correct": 127
     },
     "R12": {
-      "fired": 288,
-      "correct": 147
+      "fired": 287,
+      "correct": 149
     },
     "R13": {
       "fired": 14,
       "correct": 3
     },
     "R14": {
-      "fired": 221,
-      "correct": 121
+      "fired": 219,
+      "correct": 119
     },
     "R15": {
       "fired": 190,
@@ -197,163 +197,163 @@
     }
   },
   "cf_before": {
-    "R01": 0.46,
-    "R02": 0.56,
+    "R01": 0.48,
+    "R02": 0.55,
     "R03": 0.53,
-    "R04": 0.45,
-    "R05": 0.5,
-    "R06": 0.5,
-    "R07": 0.42,
-    "R08": 0.47,
-    "R09": 0.51,
-    "R10": 0.49,
+    "R04": 0.44,
+    "R05": 0.52,
+    "R06": 0.52,
+    "R07": 0.41,
+    "R08": 0.45,
+    "R09": 0.49,
+    "R10": 0.44,
     "R11": 0.56,
-    "R12": 0.51,
+    "R12": 0.52,
     "R13": 0.35,
-    "R14": 0.55,
+    "R14": 0.54,
     "R15": 0.52
   },
   "cf_after": {
-    "R01": 0.46,
-    "R02": 0.56,
+    "R01": 0.48,
+    "R02": 0.55,
     "R03": 0.53,
-    "R04": 0.45,
-    "R05": 0.5,
-    "R06": 0.5,
-    "R07": 0.42,
-    "R08": 0.47,
-    "R09": 0.51,
-    "R10": 0.49,
+    "R04": 0.44,
+    "R05": 0.52,
+    "R06": 0.52,
+    "R07": 0.41,
+    "R08": 0.45,
+    "R09": 0.49,
+    "R10": 0.44,
     "R11": 0.56,
-    "R12": 0.51,
+    "R12": 0.52,
     "R13": 0.35,
-    "R14": 0.55,
+    "R14": 0.54,
     "R15": 0.52
   },
   "metrics_before": {
     "train_full": {
       "n": 1854,
-      "correct": 971,
-      "accuracy": 0.5237,
+      "correct": 964,
+      "accuracy": 0.52,
       "ci95": [
-        0.501,
-        0.5464
+        0.4972,
+        0.5426
       ],
-      "p_value_vs_50": 0.0216,
-      "macro_f1": 0.5231,
-      "pred_buy_share": 0.459
+      "p_value_vs_50": 0.045,
+      "macro_f1": 0.5195,
+      "pred_buy_share": 0.4649
     },
     "test_full": {
       "n": 796,
-      "correct": 460,
-      "accuracy": 0.5779,
+      "correct": 456,
+      "accuracy": 0.5729,
       "ci95": [
-        0.5433,
-        0.6117
+        0.5382,
+        0.6068
       ],
       "p_value_vs_50": 0.0,
-      "macro_f1": 0.5758,
-      "pred_buy_share": 0.5452
+      "macro_f1": 0.5703,
+      "pred_buy_share": 0.5528
     },
     "test_headline_only": {
       "n": 796,
-      "correct": 452,
-      "accuracy": 0.5678,
+      "correct": 450,
+      "accuracy": 0.5653,
       "ci95": [
-        0.5332,
-        0.6018
+        0.5307,
+        0.5994
       ],
       "p_value_vs_50": 0.0001,
-      "macro_f1": 0.5672,
+      "macro_f1": 0.5647,
       "pred_buy_share": 0.5126
     },
     "all_full": {
       "n": 2650,
-      "correct": 1431,
-      "accuracy": 0.54,
+      "correct": 1420,
+      "accuracy": 0.5358,
       "ci95": [
-        0.521,
-        0.5589
+        0.5168,
+        0.5548
       ],
-      "p_value_vs_50": 0.0,
-      "macro_f1": 0.54,
-      "pred_buy_share": 0.4849
+      "p_value_vs_50": 0.0001,
+      "macro_f1": 0.5358,
+      "pred_buy_share": 0.4913
     },
     "all_headline_only": {
       "n": 2650,
-      "correct": 1375,
-      "accuracy": 0.5189,
+      "correct": 1378,
+      "accuracy": 0.52,
       "ci95": [
-        0.4998,
-        0.5379
+        0.501,
+        0.539
       ],
-      "p_value_vs_50": 0.0272,
-      "macro_f1": 0.5178,
-      "pred_buy_share": 0.4434
+      "p_value_vs_50": 0.0207,
+      "macro_f1": 0.5191,
+      "pred_buy_share": 0.446
     },
-    "test_no_rule_share": 0.2751
+    "test_no_rule_share": 0.2764
   },
   "metrics_after": {
     "train_full": {
       "n": 1854,
-      "correct": 971,
-      "accuracy": 0.5237,
+      "correct": 964,
+      "accuracy": 0.52,
       "ci95": [
-        0.501,
-        0.5464
+        0.4972,
+        0.5426
       ],
-      "p_value_vs_50": 0.0216,
-      "macro_f1": 0.5231,
-      "pred_buy_share": 0.459
+      "p_value_vs_50": 0.045,
+      "macro_f1": 0.5195,
+      "pred_buy_share": 0.4649
     },
     "test_full": {
       "n": 796,
-      "correct": 460,
-      "accuracy": 0.5779,
+      "correct": 456,
+      "accuracy": 0.5729,
       "ci95": [
-        0.5433,
-        0.6117
+        0.5382,
+        0.6068
       ],
       "p_value_vs_50": 0.0,
-      "macro_f1": 0.5758,
-      "pred_buy_share": 0.5452
+      "macro_f1": 0.5703,
+      "pred_buy_share": 0.5528
     },
     "test_headline_only": {
       "n": 796,
-      "correct": 452,
-      "accuracy": 0.5678,
+      "correct": 450,
+      "accuracy": 0.5653,
       "ci95": [
-        0.5332,
-        0.6018
+        0.5307,
+        0.5994
       ],
       "p_value_vs_50": 0.0001,
-      "macro_f1": 0.5672,
+      "macro_f1": 0.5647,
       "pred_buy_share": 0.5126
     },
     "all_full": {
       "n": 2650,
-      "correct": 1431,
-      "accuracy": 0.54,
+      "correct": 1420,
+      "accuracy": 0.5358,
       "ci95": [
-        0.521,
-        0.5589
+        0.5168,
+        0.5548
       ],
-      "p_value_vs_50": 0.0,
-      "macro_f1": 0.54,
-      "pred_buy_share": 0.4849
+      "p_value_vs_50": 0.0001,
+      "macro_f1": 0.5358,
+      "pred_buy_share": 0.4913
     },
     "all_headline_only": {
       "n": 2650,
-      "correct": 1375,
-      "accuracy": 0.5189,
+      "correct": 1378,
+      "accuracy": 0.52,
       "ci95": [
-        0.4998,
-        0.5379
+        0.501,
+        0.539
       ],
-      "p_value_vs_50": 0.0272,
-      "macro_f1": 0.5178,
-      "pred_buy_share": 0.4434
+      "p_value_vs_50": 0.0207,
+      "macro_f1": 0.5191,
+      "pred_buy_share": 0.446
     },
-    "test_no_rule_share": 0.2751
+    "test_no_rule_share": 0.2764
   }
 }

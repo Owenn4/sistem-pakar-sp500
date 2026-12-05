@@ -9,6 +9,8 @@ Mendukung:
 
 import re
 import time
+from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 from typing import Dict, List, Any, Optional
 import requests
 from bs4 import BeautifulSoup
@@ -245,6 +247,8 @@ def _clean_html_text(raw_html: str) -> str:
     """Membersihkan tag HTML dari deskripsi RSS."""
     if not raw_html:
         return ""
+    if "<" not in raw_html and ">" not in raw_html:
+        return re.sub(r"\s+", " ", raw_html).strip()
     soup = BeautifulSoup(raw_html, "html.parser")
     text = soup.get_text(" ", strip=True)
     return re.sub(r"\s+", " ", text).strip()
@@ -286,13 +290,42 @@ def _fetch_article_full_body_polite(url: str, fallback_desc: str = "") -> str:
     return fallback_desc
 
 
+def _is_recent_pubdate(raw_pubdate: str, max_age_days: int = 14) -> bool:
+    """Memastikan artikel RSS berasal dari rentang waktu segar (<= max_age_days) agar berita usang tersaring."""
+    if not raw_pubdate or raw_pubdate in ("Terbaru", "Hari Ini"):
+        return True
+    try:
+        dt = parsedate_to_datetime(raw_pubdate.strip())
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+        return dt >= cutoff
+    except Exception:
+        return True
+
+
+def _has_market_keyword(text: str, keywords: List[str]) -> bool:
+    """Pencocokan kata kunci dengan batas kata agar substring seperti 'asing' di 'masing-masing' tidak lolos."""
+    low = (text or "").lower()
+    for kw in keywords:
+        pat = rf"\b{re.escape(kw.lower())}\b"
+        if re.search(pat, low):
+            return True
+    return False
+
+
+_MACRO_FINANCE_KEYWORDS = [
+    "ihsg", "rupiah", "bi rate", "suku bunga", "saham", "dividen",
+    "bursa", "bei", "idx", "emiten", "investasi", "obligasi", "sbn",
+    "inflasi", "ekonomi", "bank indonesia", "ojk", "laba", "perbankan",
+    "asing", "net buy", "net sell", "the fed", "kurs", "dolar",
+]
+
+
 def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) -> List[Dict[str, Any]]:
     """
     Mengambil 10-15 berita terbaru (Headline + Isi Berita) untuk saham yang di-request + Makro IHSG.
-    Menggabungkan:
-    1. Berita Spesifik Emiten (via Bing News RSS & Portal Lokal)
-    2. Berita Internasional Reuters tentang Ekonomi/Pasar Indonesia (via Sindikasi Resmi RSS)
-    3. Berita Pasar Modal Nasional Terkini (CNBC Indonesia Market RSS, Detik Finance RSS, Antara Ekonomi RSS)
+    Dilengkapi filter kesegaran tanggal (<= 14 hari) dan pencocokan kata kunci berbasis batas kata.
     """
     norm = normalize_indo_ticker(ticker)
     now = time.time()
@@ -303,10 +336,18 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
     collected: List[Dict[str, Any]] = []
     seen_titles = set()
 
-    def _add_article(title: str, body: str, source: str, url: str, pub_date: str, scope: str):
+    def _add_article(title: str, body: str, source: str, url: str, pub_date: str, scope: str, raw_pub_date: str = ""):
+        if not _is_recent_pubdate(raw_pub_date or pub_date, max_age_days=14):
+            return
         clean_t = re.sub(r"\s+", " ", (title or "")).strip()
         if not clean_t or len(clean_t) < 15:
             return
+        # Pastikan berita makro tetap relevan dengan ekonomi/pasar modal (bukan clickbait non-finansial)
+        if scope == "MACRO_IHSG":
+            in_title = _has_market_keyword(clean_t, _MACRO_FINANCE_KEYWORDS)
+            body_hits = sum(1 for kw in _MACRO_FINANCE_KEYWORDS if re.search(rf"\b{re.escape(kw)}\b", (clean_t + " " + (body or "")[:500]).lower()))
+            if not in_title and body_hits < 2:
+                return
         t_key = clean_t.lower()[:65]
         if t_key in seen_titles:
             return
@@ -331,14 +372,17 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
             r_bing = requests.get(f"https://www.bing.com/news/search?q={q_ticker}&format=rss", headers=HTTP_HEADERS, timeout=5)
             if r_bing.status_code == 200:
                 soup_b = BeautifulSoup(r_bing.content, "xml")
-                for item in soup_b.find_all("item")[:6]:
+                for item in soup_b.find_all("item")[:10]:
                     t_text = item.title.text if item.title else ""
                     d_text = item.description.text if item.description else ""
                     l_text = item.link.text if item.link else ""
-                    p_text = item.pubDate.text[:16] if item.pubDate else "Terbaru"
+                    raw_p = item.pubDate.text if item.pubDate else ""
+                    p_text = raw_p[:16] if raw_p else "Terbaru"
+                    if not _has_market_keyword(t_text + " " + d_text, meta["keywords"] + ["saham", "ihsg", "emiten"]):
+                        continue
                     src_tag = item.find("News:Source") or item.find("source")
                     src_name = src_tag.text if src_tag else "Media Pasar Modal ID"
-                    _add_article(t_text, d_text, src_name, l_text, p_text, "TICKER_SPECIFIC")
+                    _add_article(t_text, d_text, src_name, l_text, p_text, "TICKER_SPECIFIC", raw_pub_date=raw_p)
         except Exception:
             pass
 
@@ -348,13 +392,17 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
         r_reu = requests.get(f"https://www.bing.com/news/search?q={q_reuters}&format=rss", headers=HTTP_HEADERS, timeout=5)
         if r_reu.status_code == 200:
             soup_r = BeautifulSoup(r_reu.content, "xml")
-            for item in soup_r.find_all("item")[:4]:
+            for item in soup_r.find_all("item")[:6]:
                 t_text = item.title.text if item.title else ""
                 d_text = item.description.text if item.description else ""
                 l_text = item.link.text if item.link else ""
-                p_text = item.pubDate.text[:16] if item.pubDate else "Terbaru"
-                scope_type = "TICKER_SPECIFIC" if any(k in (t_text + " " + d_text).lower() for k in meta["keywords"] if k not in ("ihsg", "saham")) else "MACRO_IHSG"
-                _add_article(t_text, d_text, "Reuters (International Financial Wire)", l_text, p_text, scope_type)
+                raw_p = item.pubDate.text if item.pubDate else ""
+                p_text = raw_p[:16] if raw_p else "Terbaru"
+                tk_kws = [k for k in meta["keywords"] if k not in ("ihsg", "saham")]
+                scope_type = "TICKER_SPECIFIC" if _has_market_keyword(t_text + " " + d_text, tk_kws) else "MACRO_IHSG"
+                if scope_type == "MACRO_IHSG" and not _has_market_keyword(t_text + " " + d_text, ["indonesia", "rupiah", "jakarta", "ihsg", "bank indonesia", "stocks", "economy"]):
+                    continue
+                _add_article(t_text, d_text, "Reuters (International Financial Wire)", l_text, p_text, scope_type, raw_pub_date=raw_p)
     except Exception:
         pass
 
@@ -364,16 +412,15 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
         if r_cnbc.status_code == 200:
             soup_c = BeautifulSoup(r_cnbc.content, "xml")
             items_c = soup_c.find_all("item")
-            # Prioritaskan artikel yang menyebut ticker/emiten, lalu berita IHSG umum
             matched_items = []
             macro_items = []
             for it in items_c:
-                tt = (it.title.text if it.title else "").lower()
-                dd = (it.description.text if it.description else "").lower()
+                tt = it.title.text if it.title else ""
+                dd = it.description.text if it.description else ""
                 combined = tt + " " + dd
-                if norm != "^JKSE" and any(k in combined for k in meta["keywords"]):
+                if norm != "^JKSE" and _has_market_keyword(combined, meta["keywords"]):
                     matched_items.append((it, "TICKER_SPECIFIC"))
-                elif any(m in combined for m in ("ihsg", "rupiah", "asing", "bi rate", "suku bunga", "saham", "dividen", "laba", "bursa")):
+                elif _has_market_keyword(combined, _MACRO_FINANCE_KEYWORDS):
                     macro_items.append((it, "MACRO_IHSG"))
 
             selected_cnbc = (matched_items[:4] + macro_items[:5])[:6]
@@ -382,12 +429,13 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
                 t_text = it.title.text if it.title else ""
                 d_text = _clean_html_text(it.description.text if it.description else "")
                 l_text = it.link.text.strip() if it.link else ""
-                p_text = it.pubDate.text[:16] if it.pubDate else "Hari Ini"
+                raw_p = it.pubDate.text if it.pubDate else ""
+                p_text = raw_p[:16] if raw_p else "Hari Ini"
                 body_text = d_text
                 if full_fetch_count < 3 and l_text:
                     body_text = _fetch_article_full_body_polite(l_text, d_text)
                     full_fetch_count += 1
-                _add_article(t_text, body_text, "CNBC Indonesia Market", l_text, p_text, sc)
+                _add_article(t_text, body_text, "CNBC Indonesia Market", l_text, p_text, sc, raw_pub_date=raw_p)
     except Exception:
         pass
 
@@ -406,14 +454,15 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
                     t_text = it.title.text if it.title else ""
                     d_text = _clean_html_text(it.description.text if it.description else "")
                     l_text = it.link.text.strip() if it.link else ""
-                    p_text = it.pubDate.text[:16] if it.pubDate else "Hari Ini"
-                    comb = (t_text + " " + d_text).lower()
-                    if norm != "^JKSE" and any(k in comb for k in meta["keywords"]):
+                    raw_p = it.pubDate.text if it.pubDate else ""
+                    p_text = raw_p[:16] if raw_p else "Hari Ini"
+                    comb = t_text + " " + d_text
+                    if norm != "^JKSE" and _has_market_keyword(comb, meta["keywords"]):
                         body_text = _fetch_article_full_body_polite(l_text, d_text) if len(d_text) < 80 else d_text
-                        _add_article(t_text, body_text, feed_name, l_text, p_text, "TICKER_SPECIFIC")
-                    elif any(w in comb for w in ("ihsg", "saham", "rupiah", "bank indonesia", "suku bunga", "inflasi", "ekonomi", "ojk", "laba")):
+                        _add_article(t_text, body_text, feed_name, l_text, p_text, "TICKER_SPECIFIC", raw_pub_date=raw_p)
+                    elif _has_market_keyword(comb, _MACRO_FINANCE_KEYWORDS):
                         body_text = _fetch_article_full_body_polite(l_text, d_text) if len(d_text) < 80 else d_text
-                        _add_article(t_text, body_text, feed_name, l_text, p_text, "MACRO_IHSG")
+                        _add_article(t_text, body_text, feed_name, l_text, p_text, "MACRO_IHSG", raw_pub_date=raw_p)
                     if len(collected) >= max_articles:
                         break
         except Exception:
