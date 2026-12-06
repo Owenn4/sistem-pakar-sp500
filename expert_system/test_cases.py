@@ -1,5 +1,5 @@
 """
-Modul Pengujian Regresi Aturan (14 Skenario Pasar Modal Indonesia) & Unit Test NLP Bilingual FiGAS
+Modul Pengujian Regresi Aturan (16 Skenario Pasar Modal Indonesia) & Unit Test NLP Bilingual FiGAS
 """
 
 from .nlp import headline_sentiment, analyze_article_headline_vs_body
@@ -92,6 +92,18 @@ TEST_CASES = [
         ["IHSG melemah tertekan kekhawatiran pasar dan aksi jual berlanjut || Tekanan penurunan harga saham semakin memburuk akibat sentimen negatif dan pelemahan indeks."],
         -0.028, 0.015, 0.05, 41.0, "SELL", "R14 konfirmasi downtrend & sentimen memburuk"
     ),
+    (
+        "TC15",
+        "Pullback ringan dalam rezim Bull Trend (Buy on Dip)",
+        ["IHSG bergerak mendatar menanti rilis data makroekonomi domestik || Koreksi tipis pada saham perbankan dinilai wajar di tengah tren kenaikan jangka menengah yang masih terjaga."],
+        -0.015, 0.012, 0.00, 48.0, "BUY", "R16 buy on dip dalam rezim bull_trend (MA20 > MA50)", 0.030
+    ),
+    (
+        "TC16",
+        "Pantulan singkat dalam rezim Bear Trend (Dead-Cat Bounce)",
+        ["Saham bergerak mendatar tanpa katalis baru setelah tekanan pekan lalu || Pelaku pasar masih menunggu kejelasan arah kebijakan fiskal dan pergerakan indeks global."],
+        0.015, 0.014, 0.00, 52.0, "SELL", "R17 dead-cat bounce dalam rezim bear_trend (MA20 < MA50)", -0.030
+    ),
 ]
 
 UNIT_TESTS = [
@@ -156,8 +168,10 @@ UNIT_TESTS = [
 
 def run_test_cases():
     results = []
-    for tid, desc, hl, tr, vo, ps, rsi_val, exp, why in TEST_CASES:
-        f = make_facts(hl, trend=tr, vol=vo, prev_sent=ps, rsi=rsi_val)
+    for item in TEST_CASES:
+        tid, desc, hl, tr, vo, ps, rsi_val, exp, why = item[:9]
+        ma20_50 = item[9] if len(item) > 9 else 0.0
+        f = make_facts(hl, trend=tr, vol=vo, prev_sent=ps, rsi=rsi_val, ma20_50=ma20_50)
         F = fuzzify(f)
         dec, cf, fired, trace = infer(F, f)
         passed = (dec == exp)
@@ -166,6 +180,7 @@ def run_test_cases():
             "scenario": desc,
             "headlines": hl,
             "trend": tr,
+            "ma20_50": ma20_50,
             "rsi": rsi_val,
             "volatility": vo,
             "prev_sentiment": ps,

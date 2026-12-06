@@ -1,7 +1,7 @@
 """
 Knowledge Base (Basis Pengetahuan) Sistem Pakar Saham Indonesia (IHSG & LQ45)
-Berisi 15 Aturan Produksi IF-THEN untuk Keputusan Murni BUY vs SELL
-(R15 ditambahkan pada Revisi-3 Tahap 2 setelah lolos uji presisi tuning dan validasi).
+Berisi 17 Aturan Produksi IF-THEN untuk Keputusan Murni BUY vs SELL
+(Termasuk aturan adaptif rezim pasar R16 & R17 untuk menangani Bull Trend Pullback dan Bear Trend Bounce).
 
 Setiap aturan dilengkapi:
 1. ID dan Nama Aturan
@@ -241,12 +241,12 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
     (
         'R12',
         'Risiko Koreksi Ambil Untung pada Area Jenuh Beli (Overbought)',
-        lambda F: (F['trend'] == 'overextended' or F['rsi'] == 'overbought') and (F['sent'] in ('neg', 'very_neg') or F['delta'] == 'deteriorating' or (F['rsi'] == 'overbought' and F['sent'] == 'very_pos')),
+        lambda F: (F['trend'] == 'overextended' or F['rsi'] == 'overbought') and (F['regime'] != 'bull_trend' or F['sent'] in ('neg', 'very_neg')) and (F['sent'] in ('neg', 'very_neg') or F['delta'] == 'deteriorating' or (F['rsi'] == 'overbought' and F['sent'] == 'very_pos')),
         'SELL',
-        0.52,
+        0.50,
         'Wilder (1978) [9]; Murphy (1999) [8]; May (2017) [12]; Maghyereh & Abdoh (2022) [2]',
-        "IF (tren = overextended OR rsi = overbought) AND (sentimen_isi ∈ {neg, very_neg} OR delta = deteriorating OR (rsi = overbought AND sentimen_isi = very_pos))",
-        "Harga saham telah naik melampaui MA-20 atau RSI-14 jenuh beli disertai pelemahan sentimen/momentum atau euforia ekstrem, sehingga disiplin trader menyarankan ambil untung sebelum koreksi."
+        "IF (tren = overextended OR rsi = overbought) AND (rezim ≠ bull_trend OR sentimen_isi ∈ {neg, very_neg}) AND (sentimen_isi ∈ {neg, very_neg} OR delta = deteriorating OR (rsi = overbought AND sentimen_isi = very_pos))",
+        "Harga saham telah naik melampaui MA-20 atau RSI-14 jenuh beli di luar rezim bull trend sehat (atau disertai sentimen negatif/euforia ekstrem), sehingga disiplin trader menyarankan ambil untung sebelum koreksi."
     ),
     (
         'R13',
@@ -277,6 +277,26 @@ RULES: List[Tuple[str, str, Callable[[Dict[str, Any]], bool], str, float, str, s
         'Maghyereh & Abdoh (2022) [2]; May (2017) [12]; Wira (2015) [13]',
         "IF volatilitas = high AND tren ∈ {down, oversold}",
         "Volatilitas harian tinggi (≥ 2,5%) di tengah tren turun atau jenuh jual mencerminkan kapitulasi jual jangka pendek dengan peluang pantulan teknikal (mean-reversion)."
+    ),
+    (
+        'R16',
+        'Pullback Sehat dalam Rezim Bull Trend (Buy on Dip)',
+        lambda F: F['regime'] == 'bull_trend' and F['trend'] in ('down', 'flat') and F['sent'] not in ('neg', 'very_neg'),
+        'BUY',
+        0.54,
+        'Murphy (1999) [8]; O\'Neil (2009) [11]; May (2017) [12]',
+        "IF rezim = bull_trend AND tren ∈ {down, flat} AND sentimen_isi ∉ {neg, very_neg}",
+        "Dalam rezim tren naik jangka menengah (MA-20 di atas MA-50), koreksi ringan atau konsolidasi datar tanpa berita negatif menjadi peluang beli saat turun (buy on dip)."
+    ),
+    (
+        'R17',
+        'Reli Sesaat dalam Rezim Bear Trend (Dead-Cat Bounce)',
+        lambda F: F['regime'] == 'bear_trend' and F['trend'] == 'up' and F['sent'] not in ('pos', 'very_pos'),
+        'SELL',
+        0.56,
+        'Murphy (1999) [8]; Wira (2015) [13]; May (2017) [12]',
+        "IF rezim = bear_trend AND tren = up AND sentimen_isi ∉ {pos, very_pos}",
+        "Dalam rezim tren turun jangka menengah (MA-20 di bawah MA-50), pantulan naik singkat tanpa dukungan sentimen positif rawan berbalik melemah (dead-cat bounce)."
     ),
 ]
 

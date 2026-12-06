@@ -123,7 +123,7 @@ def build_fact_cache(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             r = records[i]
             arts = r["articles"]
             facts_full = make_facts(arts, trend=r["trend"], vol=r["volatility"],
-                                    prev_sent=prev_full, rsi=r["rsi14"], ticker=tk)
+                                    prev_sent=prev_full, rsi=r["rsi14"], ticker=tk, ma20_50=r.get("ma20_50", 0.0))
             prev_full = facts_full["sent_effective"]
             head_items = [
                 {
@@ -139,7 +139,7 @@ def build_fact_cache(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 for a in arts
             ]
             facts_head = make_facts(head_items, trend=r["trend"], vol=r["volatility"],
-                                    prev_sent=prev_head, rsi=r["rsi14"], ticker=tk)
+                                    prev_sent=prev_head, rsi=r["rsi14"], ticker=tk, ma20_50=r.get("ma20_50", 0.0))
             prev_head = facts_head["sent_effective"]
             cache[i] = {
                 "facts_full": facts_full,
@@ -403,7 +403,7 @@ def apply_to_dataset(data, records, train, test, full_preds, head_preds, m) -> N
             "macro_f1": round(m["test_full"]["macro_f1"], 3),
             "type": "Expert System (FiGAS + Discrepancy + MYCIN, Out-of-Sample Test)",
             "explainable": True,
-            "description": "15 Aturan IF-THEN Ber-Referensi + CF MYCIN terkalibrasi pada 70% data latih (Revisi-3).",
+            "description": "17 Aturan IF-THEN Ber-Referensi (Regime-Aware) + CF MYCIN terkalibrasi pada 70% data latih.",
         },
         {
             "model": "Logistic Regression (TF-IDF + Teknikal)",

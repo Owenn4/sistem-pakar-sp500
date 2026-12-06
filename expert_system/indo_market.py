@@ -169,7 +169,9 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
         df = df.dropna(subset=["Close"]).copy()
         df["Return"] = df["Close"].pct_change().fillna(0.0)
         df["MA20"] = df["Close"].rolling(20, min_periods=5).mean()
+        df["MA50"] = df["Close"].rolling(50, min_periods=10).mean()
         df["Trend_MA20"] = (df["Close"] - df["MA20"]) / df["MA20"]
+        df["MA20_50"] = ((df["MA20"] - df["MA50"]) / df["MA50"]).fillna(0.0)
         df["Vol20"] = df["Return"].rolling(20, min_periods=5).std().fillna(0.010)
         df["RSI14"] = compute_rsi(df["Close"], 14)
 
@@ -181,6 +183,7 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
         daily_ret = float((last_close - prev_close) / prev_close) if prev_close else 0.0
         ma20 = float(last_row["MA20"])
         trend = float(last_row["Trend_MA20"])
+        ma20_50 = float(last_row["MA20_50"])
         vol20 = float(np.clip(last_row["Vol20"], 0.002, 0.050))
         rsi14 = float(np.clip(last_row["RSI14"], 5.0, 95.0))
         last_date = df.index[-1].strftime("%Y-%m-%d")
@@ -213,6 +216,7 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
             "ma20": round(ma20, 2),
             "trend": round(trend, 4),
             "trend_pct": round(trend * 100.0, 2),
+            "ma20_50": round(ma20_50, 4),
             "rsi14": round(rsi14, 1),
             "volatility": round(vol20, 4),
             "history_60d": history_series,
@@ -237,6 +241,7 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
             "ma20": 7180.0 if norm == "^JKSE" else 8550.0,
             "trend": -0.0042,
             "trend_pct": -0.42,
+            "ma20_50": 0.0,
             "rsi14": 48.5,
             "volatility": 0.011,
             "history_60d": [],

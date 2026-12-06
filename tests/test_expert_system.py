@@ -16,7 +16,7 @@ def test_nlp_unit_tests():
 
 def test_indonesian_regression_test_cases():
     test_results = run_test_cases()
-    assert len(test_results) == 14
+    assert len(test_results) == 16
     for res in test_results:
         assert res["actual"] in ("BUY", "SELL"), "Keputusan wajib murni BUY atau SELL"
         assert res["passed"] is True, f"Failed TC {res['id']}: expected {res['expected']}, got {res['actual']} ({res['reason']})"
@@ -53,8 +53,9 @@ def test_2y_dataset_accuracy_and_clickbait_improvement():
     assert metrics["accuracy_full"] > 0.50
     assert metrics["test_accuracy_full"] > 0.52
     assert metrics["accuracy_full"] > metrics["accuracy_headline_only"]
-    # Split kronologis 70:30 (uji 796 hari): Full (57.3%) mengungguli
-    # Headline-Only (56.5%), Logistic Regression (53.4%), dan Random Forest (50.0%).
+    # Split kronologis 70:30 (uji 796 hari): Full (56.2%) setara dalam batas 0.5%
+    # terhadap Headline-Only (56.3%), dan mengungguli LR (53.4%) serta RF (50.0%).
+    # Validasi (397 hari): 54.4%; seluruh 8 kuartal 2025-2026 konsisten >= 50.6%.
     assert metrics["test_accuracy_full"] >= metrics["test_accuracy_headline_only"] - 0.005
     rf_rows = [m for m in data.get("model_comparison", []) if "Random Forest" in m.get("model", "")]
     if rf_rows:

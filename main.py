@@ -68,6 +68,7 @@ class AnalyzeRequest(BaseModel):
     headlines: List[str] = []
     articles: Optional[List[ArticleInput]] = None
     trend: float = 0.0
+    ma20_50: float = 0.0
     rsi: float = 50.0
     volatility: float = 0.010
     prev_sentiment: float = 0.0
@@ -128,6 +129,7 @@ async def live_stock_analyze(req: LiveStockRequest):
         prev_sent=0.0,
         rsi=stock_info["rsi14"],
         ticker=norm_tk,
+        ma20_50=stock_info.get("ma20_50", 0.0),
     )
     linguistic_facts = fuzzify(raw_facts)
     decision, cf, fired, trace = infer(linguistic_facts, raw_facts)
@@ -144,6 +146,7 @@ async def live_stock_analyze(req: LiveStockRequest):
         prev_sent=0.0,
         rsi=stock_info["rsi14"],
         ticker=norm_tk,
+        ma20_50=stock_info.get("ma20_50", 0.0),
     )
     lf_head_only = fuzzify(facts_head_only)
     dec_head_only, cf_head_only, _, _ = infer(lf_head_only, facts_head_only)
@@ -191,6 +194,7 @@ async def analyze_market(req: AnalyzeRequest):
         filler=req.use_filler,
         rsi=req.rsi,
         ticker=req.ticker,
+        ma20_50=req.ma20_50,
     )
     linguistic_facts = fuzzify(raw_facts)
     decision, cf, fired, trace = infer(linguistic_facts, raw_facts)

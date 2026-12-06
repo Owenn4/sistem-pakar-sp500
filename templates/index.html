@@ -85,7 +85,7 @@
           3. Logical Flowchart
         </button>
         <button onclick="switchTab('rules')" id="tab-btn-rules" class="tab-btn px-2.5 py-1 rounded transition whitespace-nowrap text-[#6E6D6A] dark:text-[#9E9D99] hover:text-[#121212] dark:hover:text-white">
-          4. Knowledge Base (14 Rules)
+          4. Knowledge Base (17 Rules)
         </button>
         <button onclick="switchTab('evaluation')" id="tab-btn-evaluation" class="tab-btn px-2.5 py-1 rounded transition whitespace-nowrap text-[#6E6D6A] dark:text-[#9E9D99] hover:text-[#121212] dark:hover:text-white">
           5. Evaluasi 2 Tahun (t vs t+1)
@@ -677,7 +677,7 @@
             </div>
             <h3 class="font-semibold text-sm text-[#121212] dark:text-white">5. Forward Chaining &amp; MYCIN CF</h3>
             <p class="text-[#6E6D6A] dark:text-[#A8A7A3] leading-relaxed">
-              Mesin inferensi mengevaluasi <strong>15 Aturan IF-THEN</strong> ber-referensi pakar. Aturan yang aktif pada keputusan yang sama digabung dengan rumus MYCIN:
+              Mesin inferensi mengevaluasi <strong>17 Aturan IF-THEN</strong> ber-referensi pakar. Aturan yang aktif pada keputusan yang sama digabung dengan rumus MYCIN:
             </p>
             <div class="text-[11px] font-mono font-bold text-[#121212] dark:text-white bg-white dark:bg-[#14171D] p-2 rounded border border-[#EAEAEA] dark:border-[#22262E] text-center">
               CF_gab = CF₁ + CF₂ &times; (1 &minus; CF₁)
@@ -725,7 +725,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 class="text-base font-semibold text-[#121212] dark:text-white font-mono uppercase">
-              Knowledge Base (15 Aturan Pakar IF–THEN: Murni BUY vs SELL)
+              Knowledge Base (17 Aturan Pakar IF–THEN: Murni BUY vs SELL)
             </h2>
             <p class="text-xs text-[#6E6D6A] dark:text-[#9E9D99] mt-0.5 font-serif italic">
               Setiap aturan wajib memiliki rujukan literatur akademik &amp; buku investasi saham ([1] s/d [14]) serta alasan ekonomi yang jelas (Reason to Buy / Reason to Sell).
@@ -733,7 +733,7 @@
           </div>
           <!-- Filter Buttons -->
           <div class="flex items-center space-x-1 border border-[#EAEAEA] dark:border-[#2E333D] bg-[#FBFBFA] dark:bg-[#1A1E26] p-1 rounded text-xs font-mono">
-            <button onclick="filterRules('ALL', this)" class="rule-filter-btn px-2.5 py-0.5 rounded bg-white dark:bg-[#282C36] text-[#121212] dark:text-white">Semua (14)</button>
+            <button onclick="filterRules('ALL', this)" class="rule-filter-btn px-2.5 py-0.5 rounded bg-white dark:bg-[#282C36] text-[#121212] dark:text-white">Semua (17)</button>
             <button onclick="filterRules('BUY', this)" class="rule-filter-btn px-2.5 py-0.5 rounded text-[#2B6434] hover:bg-white/50">BUY (7)</button>
             <button onclick="filterRules('SELL', this)" class="rule-filter-btn px-2.5 py-0.5 rounded text-[#9F2F2D] hover:bg-white/50">SELL (7)</button>
           </div>
@@ -885,12 +885,12 @@
           <div class="flex items-center justify-between border-b border-[#EAEAEA] dark:border-[#22262E] pb-3">
             <div>
               <h3 class="text-sm font-semibold text-[#121212] dark:text-white font-mono uppercase">
-                14 Regression Test Cases (Pasar Indonesia)
+                16 Regression Test Cases (Pasar Indonesia)
               </h3>
-              <p class="text-xs text-[#6E6D6A] dark:text-[#9E9D99]">Uji konsistensi 15 aturan BUY &amp; SELL</p>
+              <p class="text-xs text-[#6E6D6A] dark:text-[#9E9D99]">Uji konsistensi 17 aturan BUY &amp; SELL</p>
             </div>
             <span id="tc-badge-status" class="px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-[#EDF3EC] text-[#2B6434] border border-[#D2E3D1]">
-              14/14 Lulus (100%)
+              16/16 Lulus (100%)
             </span>
           </div>
           <div class="overflow-y-auto max-h-[360px] space-y-2 pr-1" id="test-cases-list"></div>

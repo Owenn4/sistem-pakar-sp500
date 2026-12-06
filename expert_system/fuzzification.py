@@ -89,6 +89,15 @@ def vol_level(x: float, th: tuple = None) -> str:
     return 'high' if x >= v_hi else 'low' if x <= v_lo else 'normal'
 
 
+def regime_level(ma20_50: float, trend: float = 0.0, rsi: float = 50.0) -> str:
+    """Deteksi rezim pasar kausal berbasis jarak MA-20 terhadap MA-50 (±2,5%)."""
+    if ma20_50 >= 0.025:
+        return 'bull_trend'
+    if ma20_50 <= -0.025:
+        return 'bear_trend'
+    return 'sideways'
+
+
 def fear_level(x: float, t: float = 0.15) -> str:
     return 'high' if x >= t else 'none'
 
@@ -116,6 +125,7 @@ def fuzzify(f: Dict[str, Any], params: Dict[str, tuple] = None) -> Dict[str, str
         'trend': trend_level(f.get('trend', 0.0), p['trend']),
         'rsi': rsi_level(f.get('rsi', 50.0), p['rsi']),
         'vol': vol_level(f.get('vol', 0.010), p.get('vol')),
+        'regime': regime_level(f.get('ma20_50', 0.0), f.get('trend', 0.0), f.get('rsi', 50.0)),
         'fear': fear_level(f.get('fear', 0.0)),
         'credibility': credibility_level(f.get('clickbait_ratio', 0.0), f.get('avg_discrepancy', 0.0)),
         'mon': asp_level(f.get('a_monetary', 0.0), 0.035),
@@ -137,6 +147,7 @@ def make_facts(
     filler: bool = False,
     rsi: float = 50.0,
     ticker: str = "^JKSE",
+    ma20_50: float = 0.0,
 ) -> Dict[str, Any]:
     """
     Membangun kamus fakta numerik dari daftar artikel berita (masing-masing punya Headline + Isi Berita)
@@ -190,6 +201,7 @@ def make_facts(
             'sent_ma3': 0.0,
             'sent_delta': -prev_sent,
             'trend': float(trend),
+            'ma20_50': float(ma20_50),
             'rsi': float(rsi),
             'vol': float(vol),
             'fear': 0.0,
@@ -266,6 +278,7 @@ def make_facts(
         'sent_ma3': round(float(sent_eff), 4),  # Alias kompatibilitas
         'sent_delta': round(float(sent_eff - prev_sent), 4),
         'trend': round(float(trend), 4),
+        'ma20_50': round(float(ma20_50), 4),
         'rsi': round(float(rsi), 2),
         'vol': round(float(vol), 4),
         'fear': round(float(fear_hits / n), 4),

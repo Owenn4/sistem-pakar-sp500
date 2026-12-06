@@ -930,7 +930,9 @@ def _load_price_frames() -> Dict[str, pd.DataFrame]:
         df = df.dropna(subset=["Close"]).copy()
         df["Return"] = df["Close"].pct_change().fillna(0.0)
         df["MA20"] = df["Close"].rolling(20, min_periods=5).mean()
+        df["MA50"] = df["Close"].rolling(50, min_periods=10).mean()
         df["Trend_MA20"] = (df["Close"] - df["MA20"]) / df["MA20"]
+        df["MA20_50"] = ((df["MA20"] - df["MA50"]) / df["MA50"]).fillna(0.0)
         df["Vol20"] = df["Return"].rolling(20, min_periods=5).std().fillna(0.010)
         df["RSI14"] = compute_rsi(df["Close"], 14)
         df["Next_Close"] = df["Close"].shift(-1)
@@ -986,6 +988,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
             next_ret = float(row["Next_Return"])
             next3_ret = float(row["Next3_Return"])
             trend_t = float(row["Trend_MA20"])
+            ma20_50_t = float(row.get("MA20_50", 0.0))
             vol_t = float(row["Vol20"])
             rsi_t = float(row["RSI14"])
 
@@ -1004,6 +1007,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 prev_sent=prev_sent_full,
                 rsi=rsi_t,
                 ticker=tk,
+                ma20_50=ma20_50_t,
             )
             prev_sent_full = facts_full["sent_effective"]
             lf_full = fuzzify(facts_full)
@@ -1030,6 +1034,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 prev_sent=prev_sent_head,
                 rsi=rsi_t,
                 ticker=tk,
+                ma20_50=ma20_50_t,
             )
             prev_sent_head = facts_head["sent_effective"]
             lf_head = fuzzify(facts_head)
@@ -1047,6 +1052,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                     "next_return_pct": round(next_ret * 100.0, 2),
                     "next3_return_pct": round(next3_ret * 100.0, 2),
                     "trend": round(trend_t, 4),
+                    "ma20_50": round(ma20_50_t, 4),
                     "rsi14": round(rsi_t, 1),
                     "volatility": round(vol_t, 4),
                     "sent_headline_only": facts_full["sent_headline_only"],
