@@ -33,28 +33,46 @@ def asp_level(x: float, t: float = 0.035) -> str:
     return 'neg' if x <= -t else 'pos' if x >= t else 'none'
 
 
-def trend_level(x: float) -> str:
+# Ambang fuzzifikasi yang dapat dikalibrasi (Revisi-3 Tahap 3).
+# sent  : (very_neg, neg, pos, very_pos) untuk sentimen efektif
+# trend : (oversold, down, up, overextended) jarak harga terhadap MA-20
+# rsi   : (oversold, bearish, bullish, overbought) RSI-14
+FUZZY_PARAMS: Dict[str, tuple] = {
+    'sent': (-0.18, -0.02, 0.22, 0.36),
+    # Revisi-3 Tahap 3 (dipilih pada validasi): tren 0.75x ambang lama, RSI (40, 47, 53, 60)
+    'trend': (-0.0338, -0.009, 0.009, 0.0338),
+    'rsi': (40.0, 47.0, 53.0, 60.0),
+}
+
+# Porsi skor efektif (judul + isi) untuk IHSG; sisanya diambil dari skor judul (Revisi-3 Tahap 4).
+# 1.0 = perilaku lama (sepenuhnya skor efektif).
+IHSG_BODY_BLEND: float = 1.0
+
+
+def trend_level(x: float, th: tuple = None) -> str:
     """Fuzzifikasi jarak harga terhadap Moving Average 20 hari (MA-20) menurut Murphy (1999) & Wira (2015)."""
-    if x <= -0.045:
+    t_os, t_down, t_up, t_ext = th or FUZZY_PARAMS['trend']
+    if x <= t_os:
         return 'oversold'
-    if x <= -0.012:
+    if x <= t_down:
         return 'down'
-    if x >= 0.045:
+    if x >= t_ext:
         return 'overextended'
-    if x >= 0.012:
+    if x >= t_up:
         return 'up'
     return 'flat'
 
 
-def rsi_level(rsi: float) -> str:
+def rsi_level(rsi: float, th: tuple = None) -> str:
     """Fuzzifikasi Relative Strength Index (RSI-14) menurut Wilder (1978), Murphy (1999), & Wira (2015)."""
-    if rsi <= 35.0:
+    r_os, r_bear, r_bull, r_ob = th or FUZZY_PARAMS['rsi']
+    if rsi <= r_os:
         return 'oversold'
-    if rsi <= 46.0:
+    if rsi <= r_bear:
         return 'bearish'
-    if rsi >= 68.0:
+    if rsi >= r_ob:
         return 'overbought'
-    if rsi >= 54.0:
+    if rsi >= r_bull:
         return 'bullish'
     return 'neutral'
 
@@ -80,14 +98,19 @@ def credibility_level(clickbait_ratio: float, avg_discrepancy: float) -> str:
     return 'moderate'
 
 
-def fuzzify(f: Dict[str, Any]) -> Dict[str, str]:
-    """Memetakan metrik kuantitatif hasil ekstraksi berita & harga ke label linguistik terkalibrasi."""
+def fuzzify(f: Dict[str, Any], params: Dict[str, tuple] = None) -> Dict[str, str]:
+    """Memetakan metrik kuantitatif hasil ekstraksi berita & harga ke label linguistik terkalibrasi.
+    params opsional menimpa FUZZY_PARAMS (dipakai skrip kalibrasi)."""
+    p = dict(FUZZY_PARAMS)
+    if params:
+        p.update(params)
+    s_vneg, s_neg, s_pos, s_vpos = p['sent']
     return {
-        'sent': level(f.get('sent_effective', f.get('sent_ma3', 0.0)), vneg=-0.18, neg=-0.02, pos=0.22, vpos=0.36),
+        'sent': level(f.get('sent_effective', f.get('sent_ma3', 0.0)), vneg=s_vneg, neg=s_neg, pos=s_pos, vpos=s_vpos),
         'sent_head': level(f.get('sent_headline_only', 0.0), vneg=-0.14, neg=-0.02, pos=0.06, vpos=0.15),
         'delta': delta_level(f.get('sent_delta', 0.0), t=0.03),
-        'trend': trend_level(f.get('trend', 0.0)),
-        'rsi': rsi_level(f.get('rsi', 50.0)),
+        'trend': trend_level(f.get('trend', 0.0), p['trend']),
+        'rsi': rsi_level(f.get('rsi', 50.0), p['rsi']),
         'vol': vol_level(f.get('vol', 0.010)),
         'fear': fear_level(f.get('fear', 0.0)),
         'credibility': credibility_level(f.get('clickbait_ratio', 0.0), f.get('avg_discrepancy', 0.0)),
@@ -203,6 +226,10 @@ def make_facts(
         sent_eff = _weighted_avg(analyzed_articles, "effective_score")
         sent_head = _weighted_avg(analyzed_articles, "headline_score")
         sent_body = _weighted_avg(analyzed_articles, "body_score")
+
+    if ticker == "^JKSE" and IHSG_BODY_BLEND != 1.0:
+        # Revisi-3 Tahap 4: campuran skor efektif dan skor judul khusus berita makro IHSG
+        sent_eff = IHSG_BODY_BLEND * sent_eff + (1.0 - IHSG_BODY_BLEND) * sent_head
 
     # Hitung agregasi aspek
     asp_Buckets: Dict[str, List[float]] = {a: [] for a in ASPECTS}

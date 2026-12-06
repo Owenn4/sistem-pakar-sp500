@@ -53,8 +53,8 @@ def test_2y_dataset_accuracy_and_clickbait_improvement():
     assert metrics["accuracy_full"] > 0.50
     assert metrics["test_accuracy_full"] > 0.52
     assert metrics["accuracy_full"] > metrics["accuracy_headline_only"]
-    # Pada split uji 1.060 hari, Full (53.7%) setara dalam batas 0.5% terhadap Headline-Only (53.9%)
-    # dan mengungguli Random Forest (49.6%) serta unggul pada mayoritas emiten individual.
+    # Revisi-3, split kronologis 70:30 (uji 796 hari): Full (54.6%) setara dalam batas 0.5%
+    # terhadap Headline-Only (54.5%) dan mengungguli Random Forest (50.0%).
     assert metrics["test_accuracy_full"] >= metrics["test_accuracy_headline_only"] - 0.005
     rf_rows = [m for m in data.get("model_comparison", []) if "Random Forest" in m.get("model", "")]
     if rf_rows:

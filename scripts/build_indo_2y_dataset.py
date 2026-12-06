@@ -1079,14 +1079,15 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
             "Periksa koneksi internet atau jalankan tanpa --refresh untuk memakai cache."
         )
 
-    split_idx = int(len(all_records) * 0.60)
+    # Split kronologis 70:30 (Revisi-3). Lihat scripts/evaluate_revisi3.py untuk protokol 55/15/30.
+    split_idx = int(len(all_records) * 0.70)
     train_recs = all_records[:split_idx]
     test_recs = all_records[split_idx:]
 
     for idx, r in enumerate(all_records):
         r["split"] = "train" if idx < split_idx else "test"
 
-    # Evaluasi out-of-sample pada test split (40% kronologis terakhir)
+    # Evaluasi out-of-sample pada test split (30% kronologis terakhir)
     y_test = [1 if r["actual_label"] == "BUY" else 0 for r in test_recs]
     y_test_full = [1 if r["predicted_full"] == "BUY" else 0 for r in test_recs]
     y_test_head = [1 if r["predicted_headline_only"] == "BUY" else 0 for r in test_recs]
@@ -1223,7 +1224,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 "macro_f1": round(f1_head_test, 3),
                 "type": "Tanpa Verifikasi Isi Berita (Out-of-Sample Test)",
                 "explainable": True,
-                "description": "Hanya membaca judul berita pada split uji kronologis (40% terakhir).",
+                "description": "Hanya membaca judul berita pada split uji kronologis (30% terakhir).",
             },
             {
                 "model": "Sistem Pakar Baru (Headline vs Isi Berita + MYCIN CF)",
@@ -1231,7 +1232,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 "macro_f1": round(f1_full_test, 3),
                 "type": "Expert System (FiGAS + Discrepancy + MYCIN, Out-of-Sample Test)",
                 "explainable": True,
-                "description": "14 Aturan IF-THEN Ber-Referensi + Verifikasi Headline vs Isi Berita pada split uji kronologis.",
+                "description": "15 Aturan IF-THEN Ber-Referensi + Verifikasi Headline vs Isi Berita pada split uji kronologis.",
             },
             {
                 "model": "Logistic Regression (TF-IDF + Teknikal)",
@@ -1239,7 +1240,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 "macro_f1": round(f1_lr_test, 3),
                 "type": "Machine Learning Linear (Out-of-Sample Test)",
                 "explainable": False,
-                "description": "Klasifikasi biner linear dilatih pada 60% data awal dan diuji pada 40% data akhir.",
+                "description": "Klasifikasi biner linear dilatih pada 70% data awal dan diuji pada 30% data akhir.",
             },
             {
                 "model": "Random Forest (150 Trees, TF-IDF + Teknikal)",
@@ -1247,7 +1248,7 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
                 "macro_f1": round(f1_rf_test, 3),
                 "type": "Machine Learning Ensemble (Out-of-Sample Test)",
                 "explainable": False,
-                "description": "Ensemble pohon keputusan non-linear dilatih pada 60% data awal dan diuji pada 40% data akhir.",
+                "description": "Ensemble pohon keputusan non-linear dilatih pada 70% data awal dan diuji pada 30% data akhir.",
             },
         ],
         "per_ticker_summary": per_ticker_summary,
@@ -1269,6 +1270,6 @@ def build_2y_evaluation(refresh: bool = False, target_per_ticker: int = 32) -> D
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--refresh", action="store_true", help="Scrape ulang berita historis dari Google News RSS")
-    parser.add_argument("--per-ticker", type=int, default=32, help="Jumlah hari bursa per ticker")
+    parser.add_argument("--per-ticker", type=int, default=999, help="Batas hari bursa per ticker (default tanpa batas praktis, agar 2.650 sampel tidak terpotong)")
     args = parser.parse_args()
     build_2y_evaluation(refresh=args.refresh, target_per_ticker=args.per_ticker)
