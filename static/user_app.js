@@ -59,7 +59,7 @@ function fmtPrice(val, ticker) {
 /* ==================== THEME (DEFAULT LIGHT MODE) ==================== */
 function initUserTheme() {
   const saved = localStorage.getItem("ps_user_theme");
-  const isDark = saved === "dark";
+  const isDark = saved !== "light";
   document.documentElement.classList.toggle("dark", isDark);
   syncThemeIcons(isDark);
 }
@@ -165,12 +165,12 @@ async function initTickersAndSearch() {
 
     let html = matches.map((t) => `
       <button type="button" onclick="selectSearchTicker('${escapeHtml(t.ticker)}')"
-        class="w-full text-left px-3.5 py-2.5 hover:bg-[#F1F5F9] dark:hover:bg-[#222632] flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#242936] last:border-b-0">
+        class="w-full text-left px-3.5 py-2.5 hover:bg-[#F1F5F9] dark:hover:bg-[#1F1F1F] flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#1C1C1C] last:border-b-0">
         <div>
           <span class="font-bold text-xs text-[#0F172A] dark:text-white">${escapeHtml(t.code)}</span>
-          <span class="text-xs text-[#64748B] dark:text-[#94A3B8] ml-1.5">${escapeHtml(t.name)}</span>
+          <span class="text-xs text-[#64748B] dark:text-[#999999] ml-1.5">${escapeHtml(t.name)}</span>
         </div>
-        <span class="text-[10px] text-[#0F766E] dark:text-[#2DD4BF] font-medium">Pilih &rarr;</span>
+        <span class="text-[10px] text-[#059669] dark:text-[#34D399] font-medium">Pilih &rarr;</span>
       </button>
     `).join("");
 
@@ -178,7 +178,7 @@ async function initTickersAndSearch() {
       const code = input.value.trim().toUpperCase().replace(".JK", "");
       html = `
         <button type="button" onclick="submitSearchTicker()"
-          class="w-full text-left px-3.5 py-2.5 hover:bg-[#F1F5F9] dark:hover:bg-[#222632] text-xs text-[#0F172A] dark:text-white">
+          class="w-full text-left px-3.5 py-2.5 hover:bg-[#F1F5F9] dark:hover:bg-[#1F1F1F] text-xs text-[#0F172A] dark:text-white">
           Cek saham kode <strong>${escapeHtml(code)}</strong> di Bursa Efek Indonesia &rarr;
         </button>
       `;
@@ -349,7 +349,7 @@ function renderStockPage(data) {
   const reasonsList = document.getElementById("u-reasons-list");
   reasonsList.innerHTML = (u.plain_reasons || []).map((r) => `
     <li class="flex items-start space-x-2.5">
-      <span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#0F766E] shrink-0"></span>
+      <span class="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#059669] shrink-0"></span>
       <span>${escapeHtml(r)}</span>
     </li>
   `).join("");
@@ -380,7 +380,7 @@ function renderStockPage(data) {
   const topics = u.top_topics || [];
   topicsWrap.innerHTML = topics.length
     ? topics.map((tp) => `
-        <span class="px-2.5 py-1 rounded-md bg-[#F1F5F9] dark:bg-[#1E222A] text-[#334155] dark:text-[#CBD5E1] text-[11px] font-medium">
+        <span class="px-2.5 py-1 rounded-md bg-[#F1F5F9] dark:bg-[#1F1F1F] text-[#334155] dark:text-[#D4D4D4] text-[11px] font-medium">
           ${escapeHtml(tp.topic)} <strong class="ml-1 font-mono">${tp.count}</strong>
         </span>
       `).join("")
@@ -405,8 +405,8 @@ function setChartRange(rangeKey) {
   document.querySelectorAll(".u-range-btn").forEach((b) => {
     const active = b.getAttribute("data-range") === _chartRange;
     b.className = active
-      ? "u-range-btn px-2 py-0.5 rounded bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm"
-      : "u-range-btn px-2 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]";
+      ? "u-range-btn px-2 py-0.5 rounded bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm"
+      : "u-range-btn px-2 py-0.5 rounded text-[#64748B] dark:text-[#999999]";
   });
   const labels = {
     "1M": ["1B", "1 bulan terakhir (~22 hari bursa)"],
@@ -540,7 +540,7 @@ function syncWatchlistButton() {
   btn.innerHTML = saved ? "&#9733; Dipantau" : "&#9734; Pantau";
   btn.className = saved
     ? "px-2.5 py-1 rounded-lg bg-[#FEF3C7] dark:bg-[rgba(217,119,6,0.2)] border border-[#FDE68A] dark:border-[#92400E] text-xs font-semibold text-[#92400E] dark:text-[#FCD34D] transition"
-    : "px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition";
+    : "px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition";
 }
 
 function toggleWatchlist() {
@@ -578,8 +578,8 @@ function renderWatchlistBar() {
     return `
       <span onclick="loadStockPage('${escapeHtml(tk)}')" class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition ${
         active
-          ? "bg-[#0F766E] text-white border-[#0F766E]"
-          : "bg-white dark:bg-[#14171D] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-[#2A2F3A] hover:border-[#0F766E]"
+          ? "bg-[#059669] text-white dark:bg-[#10B981] dark:text-black border-[#059669]"
+          : "bg-white dark:bg-[#0D0D0D] text-[#334155] dark:text-[#D4D4D4] border-[#E2E8F0] dark:border-[#2A2A2A] hover:border-[#059669]"
       }">
         <span>&#9733; ${escapeHtml(code)}</span>
         <button type="button" onclick="removeWatchlistTicker('${escapeHtml(tk)}', event)" class="opacity-70 hover:opacity-100 ml-0.5" title="Hapus dari pantauan">&times;</button>
@@ -612,7 +612,7 @@ function syncFilterButtons() {
     const active = btn.getAttribute("data-filter") === _newsFilter;
     btn.className = active
       ? "u-filter-btn px-3 py-1 rounded-full text-xs font-semibold bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]"
-      : "u-filter-btn px-3 py-1 rounded-full text-xs font-medium bg-white dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#475569] dark:text-[#CBD5E1] hover:border-[#0F766E]";
+      : "u-filter-btn px-3 py-1 rounded-full text-xs font-medium bg-white dark:bg-[#121212] border border-[#E2E8F0] dark:border-[#2A2A2A] text-[#475569] dark:text-[#D4D4D4] hover:border-[#059669]";
   });
 }
 
@@ -638,7 +638,7 @@ function renderNewsList() {
 
   if (!filtered.length) {
     container.innerHTML = `
-      <div class="rounded-xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#22262E] p-6 text-center text-xs text-[#64748B]">
+      <div class="rounded-xl bg-white dark:bg-[#0D0D0D] border border-[#E5E7EB] dark:border-[#1C1C1C] p-6 text-center text-xs text-[#64748B]">
         Tidak ada berita pada kategori filter ini.
       </div>
     `;
@@ -661,7 +661,7 @@ function renderNewsList() {
       ? "text-[#16A34A]"
       : bucket === "NEGATIVE"
       ? "text-[#DC2626]"
-      : "text-[#475569] dark:text-[#94A3B8]";
+      : "text-[#475569] dark:text-[#999999]";
 
     const kindBadge = a.news_kind === "SPECULATIVE_OPINION"
       ? `<span class="px-2 py-0.5 rounded bg-[#FEF3C7] dark:bg-[rgba(217,119,6,0.2)] text-[#92400E] dark:text-[#FCD34D] text-[10px] font-semibold">Opini / Prediksi</span>`
@@ -696,20 +696,20 @@ function renderNewsList() {
     const fbHtml = `
       <span class="inline-flex items-center gap-1.5">
         <span class="text-[10px] text-[#94A3B8] hidden sm:inline">Penilaian tepat?</span>
-        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'up')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'up' ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:border-[#16A34A]'}">&#128077;</button>
-        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'down')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'down' ? 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:border-[#DC2626]'}">&#128078;</button>
+        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'up')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'up' ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] hover:border-[#16A34A]'}">&#128077;</button>
+        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'down')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'down' ? 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] hover:border-[#DC2626]'}">&#128078;</button>
       </span>
     `;
 
     const linkHtml = a.url
-      ? `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#0F766E] dark:text-[#2DD4BF] hover:underline">Baca Sumber &rarr;</a>`
+      ? `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#059669] dark:text-[#34D399] hover:underline">Baca Sumber &rarr;</a>`
       : `<span class="text-[11px] text-[#94A3B8]">Ringkasan RSS</span>`;
 
     return `
-      <article class="rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#22262E] p-4 sm:p-5 space-y-2.5 hover:border-[#CBD5E1] dark:hover:border-[#334155] transition">
+      <article class="rounded-2xl bg-white dark:bg-[#0D0D0D] border border-[#E5E7EB] dark:border-[#1C1C1C] p-4 sm:p-5 space-y-2.5 hover:border-[#CBD5E1] dark:hover:border-[#3A3A3A] transition">
         <div class="flex items-start justify-between gap-3">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#1E222A] text-[#334155] dark:text-[#CBD5E1] text-[10px] font-bold uppercase tracking-wide">
+            <span class="px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#1F1F1F] text-[#334155] dark:text-[#D4D4D4] text-[10px] font-bold uppercase tracking-wide">
               ${escapeHtml(a.topic_label || "Ekonomi")}
             </span>
             ${kindBadge}
@@ -728,15 +728,15 @@ function renderNewsList() {
           ${escapeHtml(a.headline)}
         </h3>
 
-        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] px-3.5 py-2.5 text-xs text-[#334155] dark:text-[#CBD5E1] leading-relaxed space-y-1.5">
+        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#121212] border border-[#F1F5F9] dark:border-[#1C1C1C] px-3.5 py-2.5 text-xs text-[#334155] dark:text-[#D4D4D4] leading-relaxed space-y-1.5">
           <div>
-            <span class="font-semibold text-[#0F766E] dark:text-[#2DD4BF] mr-1">Dampak ke saham:</span>
+            <span class="font-semibold text-[#059669] dark:text-[#34D399] mr-1">Dampak ke saham:</span>
             ${escapeHtml(a.impact_summary || a.verification_explanation || "-")}
           </div>
           ${triggersHtml}
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[#64748B] dark:text-[#999999]">
           <span>${escapeHtml(a.source || "Media Finansial")}${alsoOthers.length ? ` (+${alsoOthers.length} media: ${escapeHtml(alsoOthers.slice(0, 2).join(", "))})` : ""} &bull; ${escapeHtml(a.published_at || "Terbaru")}</span>
           <div class="flex items-center gap-3">
             ${fbHtml}
@@ -783,14 +783,14 @@ function renderPopularGrid() {
       <button onclick="loadStockPage('${escapeHtml(t.ticker)}')"
         class="text-left rounded-xl p-3 border transition ${
           isActive
-            ? "bg-[#F0FDFA] dark:bg-[rgba(15,118,110,0.18)] border-[#0F766E] ring-1 ring-[#0F766E]/30"
-            : "bg-white dark:bg-[#14171D] border-[#E5E7EB] dark:border-[#22262E] hover:border-[#0F766E]"
+            ? "bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.14)] border-[#059669] ring-1 ring-[#059669]/30"
+            : "bg-white dark:bg-[#0D0D0D] border-[#E5E7EB] dark:border-[#1C1C1C] hover:border-[#059669]"
         }">
         <div class="flex items-center justify-between">
-          <span class="font-bold text-xs text-[#0F766E] dark:text-[#2DD4BF]">${escapeHtml(t.code)}</span>
+          <span class="font-bold text-xs text-[#059669] dark:text-[#34D399]">${escapeHtml(t.code)}</span>
           <span class="text-[10px] text-[#94A3B8]">&rarr;</span>
         </div>
-        <div class="text-[11px] text-[#475569] dark:text-[#94A3B8] truncate mt-0.5">${escapeHtml(t.name)}</div>
+        <div class="text-[11px] text-[#475569] dark:text-[#999999] truncate mt-0.5">${escapeHtml(t.name)}</div>
       </button>
     `;
   }).join("");
@@ -823,8 +823,8 @@ function setCheckerInputMode(mode) {
   if (urlPane) urlPane.classList.toggle("hidden", _checkerInputMode !== "url");
   if (textPane) textPane.classList.toggle("hidden", _checkerInputMode !== "text");
   if (tabUrl && tabText) {
-    const activeCls = "flex-1 py-1.5 rounded-lg bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm transition";
-    const idleCls = "flex-1 py-1.5 rounded-lg text-[#64748B] dark:text-[#94A3B8] transition";
+    const activeCls = "flex-1 py-1.5 rounded-lg bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm transition";
+    const idleCls = "flex-1 py-1.5 rounded-lg text-[#64748B] dark:text-[#999999] transition";
     tabUrl.className = _checkerInputMode === "url" ? activeCls : idleCls;
     tabText.className = _checkerInputMode === "text" ? activeCls : idleCls;
   }
@@ -938,7 +938,7 @@ async function runCustomNewsCheck() {
       : `<span class="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">Terkonfirmasi Isi (35:65)</span>`;
 
     const diffDecisionNote = cmpHead.decision && cmpHead.decision !== data.decision
-      ? `<div class="rounded-lg bg-[#F0FDFA] dark:bg-[rgba(15,118,110,0.18)] border border-[#CCFBF1] dark:border-[#115E59] px-3 py-2 text-[11px] text-[#0F766E] dark:text-[#5EEAD4]">
+      ? `<div class="rounded-lg bg-[#ECFDF5] dark:bg-[rgba(16,185,129,0.14)] border border-[#D1FAE5] dark:border-[#065F46] px-3 py-2 text-[11px] text-[#059669] dark:text-[#6EE7B7]">
            <strong>Perbedaan penting:</strong> Jika hanya membaca judul, hasilnya <strong>${escapeHtml(cmpHead.decision)}</strong>. Setelah membaca isi lengkap &amp; konteks pasar, berubah menjadi <strong>${escapeHtml(data.decision)}</strong>.
          </div>`
       : "";
@@ -946,7 +946,7 @@ async function runCustomNewsCheck() {
     out.classList.remove("hidden");
     out.innerHTML = `
       <!-- LAPISAN 1: KEJUJURAN BERITA MURNI -->
-      <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2">
+      <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#121212] border border-[#E2E8F0] dark:border-[#242424] p-4 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-[10px] uppercase font-bold tracking-wider text-[#64748B]">1. Analisis Berita</span>
@@ -962,13 +962,13 @@ async function runCustomNewsCheck() {
           <span>Skor Isi: <strong>${Number(art.body_score || 0) >= 0 ? "+" : ""}${Number(art.body_score || 0).toFixed(2)}</strong></span>
           <span>Efektif: <strong>${Number(art.effective_score || 0) >= 0 ? "+" : ""}${Number(art.effective_score || 0).toFixed(2)}</strong></span>
         </div>
-        <p class="text-[#334155] dark:text-[#CBD5E1] leading-relaxed">${escapeHtml(art.impact_summary || art.verification_explanation || "-")}</p>
+        <p class="text-[#334155] dark:text-[#D4D4D4] leading-relaxed">${escapeHtml(art.impact_summary || art.verification_explanation || "-")}</p>
         ${trig ? `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] text-[#64748B] mr-1">Kata kunci:</span>${trig}</div>` : ""}
         ${data.used_meta_fallback ? `<div class="text-[10px] text-[#92400E] dark:text-[#FCD34D]">Catatan: Halaman portal membatasi paragraf penuh, sehingga sistem memakai ringkasan meta artikel.</div>` : ""}
       </div>
 
       <!-- LAPISAN 2: DAMPAK PADA SAHAM & KONTEKS PASAR IHSG -->
-      <div class="rounded-xl bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2.5">
+      <div class="rounded-xl bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#242424] p-4 space-y-2.5">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div class="text-[10px] uppercase font-bold tracking-wider text-[#64748B]">
@@ -981,9 +981,9 @@ async function runCustomNewsCheck() {
           <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold border ${badgeCls}">${escapeHtml(u.overall_badge || "-")}</span>
         </div>
 
-        <p class="text-[11px] text-[#475569] dark:text-[#94A3B8] leading-relaxed">${escapeHtml(ctx.description || "-")}</p>
+        <p class="text-[11px] text-[#475569] dark:text-[#999999] leading-relaxed">${escapeHtml(ctx.description || "-")}</p>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-[#F8FAFC] dark:bg-[#181C24] rounded-lg p-2.5 border border-[#F1F5F9] dark:border-[#242936]">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-[#F8FAFC] dark:bg-[#121212] rounded-lg p-2.5 border border-[#F1F5F9] dark:border-[#1C1C1C]">
           <div><span class="text-[10px] text-[#64748B] block">Jarak MA-20</span><strong>${Number(ctx.trend_pct || 0) >= 0 ? "+" : ""}${Number(ctx.trend_pct || 0).toFixed(1)}%</strong></div>
           <div><span class="text-[10px] text-[#64748B] block">RSI-14</span><strong>${Number(ctx.rsi14 || 50).toFixed(0)}</strong></div>
           <div><span class="text-[10px] text-[#64748B] block">Agregasi</span><strong>${ctx.used_two_tier_65_35 ? "65% Ini + 35% IHSG" : "100% Berita Ini"}</strong></div>
@@ -1020,7 +1020,7 @@ function setRadarFilter(f) {
     const active = btn.getAttribute("data-rfilter") === _radarFilter;
     btn.className = active
       ? "r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]"
-      : "r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#475569] dark:text-[#CBD5E1]";
+      : "r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-[#121212] border border-[#E2E8F0] dark:border-[#2A2A2A] text-[#475569] dark:text-[#D4D4D4]";
   });
   renderRadarGrid();
 }
@@ -1029,8 +1029,8 @@ async function loadRadar(sourceKey) {
   _radarSource = sourceKey === "WATCHLIST" ? "WATCHLIST" : "FEATURED";
   const bFeat = document.getElementById("radar-src-featured");
   const bWatch = document.getElementById("radar-src-watchlist");
-  const actCls = "px-3 py-1 rounded-md bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm";
-  const idleCls = "px-3 py-1 rounded-md text-[#64748B] dark:text-[#94A3B8]";
+  const actCls = "px-3 py-1 rounded-md bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm";
+  const idleCls = "px-3 py-1 rounded-md text-[#64748B] dark:text-[#999999]";
   if (bFeat) bFeat.className = _radarSource === "FEATURED" ? actCls : idleCls;
   if (bWatch) bWatch.className = _radarSource === "WATCHLIST" ? actCls : idleCls;
 
@@ -1086,10 +1086,10 @@ function renderRadarGrid() {
       : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]";
     const cbPill = Number(it.clickbait_filtered || 0) > 0
       ? `<span class="px-1.5 py-0.5 rounded bg-[#FCE7F3] text-[#9D174D] text-[10px] font-semibold">${it.clickbait_filtered} Clickbait</span>`
-      : `<span class="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#1E222A] text-[#64748B] text-[10px]">Berita Bersih</span>`;
+      : `<span class="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#1F1F1F] text-[#64748B] text-[10px]">Berita Bersih</span>`;
 
     return `
-      <div onclick="closeRadarModal(); loadStockPage('${escapeHtml(it.ticker)}')" class="cursor-pointer rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-3.5 space-y-2 hover:border-[#0F766E] transition">
+      <div onclick="closeRadarModal(); loadStockPage('${escapeHtml(it.ticker)}')" class="cursor-pointer rounded-xl bg-[#F8FAFC] dark:bg-[#121212] border border-[#E2E8F0] dark:border-[#242424] p-3.5 space-y-2 hover:border-[#059669] transition">
         <div class="flex items-start justify-between gap-2">
           <div>
             <div class="font-bold text-sm text-[#0F172A] dark:text-white">${escapeHtml(it.code)}</div>
@@ -1101,7 +1101,7 @@ function renderRadarGrid() {
           <span class="font-mono font-bold text-sm text-[#0F172A] dark:text-white">${fmtPrice(it.last_close, it.ticker)}</span>
           <span class="font-mono text-xs font-semibold ${retCls}">${ret >= 0 ? "+" : ""}${ret.toFixed(2).replace(".", ",")}%</span>
         </div>
-        <div class="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#94A3B8] pt-1 border-t border-[#E2E8F0] dark:border-[#262B35]">
+        <div class="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#999999] pt-1 border-t border-[#E2E8F0] dark:border-[#242424]">
           <span>Keyakinan <strong>${Number(it.confidence_pct || 0)}%</strong> (${escapeHtml(it.decision)})</span>
           ${cbPill}
         </div>
@@ -1115,8 +1115,8 @@ function setTrackRecordScope(scope) {
   _trackScope = scope === "ALL" ? "ALL" : "CURRENT";
   const bCur = document.getElementById("tr-scope-current");
   const bAll = document.getElementById("tr-scope-all");
-  const actCls = "px-2.5 py-0.5 rounded bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm";
-  const idleCls = "px-2.5 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]";
+  const actCls = "px-2.5 py-0.5 rounded bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm";
+  const idleCls = "px-2.5 py-0.5 rounded text-[#64748B] dark:text-[#999999]";
   if (bCur) bCur.className = _trackScope === "CURRENT" ? actCls : idleCls;
   if (bAll) bAll.className = _trackScope === "ALL" ? actCls : idleCls;
   loadTrackRecord();
@@ -1163,7 +1163,7 @@ async function loadTrackRecord() {
         : "bg-[#FEE2E2] text-[#991B1B] dark:bg-[rgba(220,38,38,0.2)] dark:text-[#FCA5A5]";
       const okBadge = r.correct_full
         ? `<span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">&#10003; Tepat</span>`
-        : `<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-[#1E222A] text-[#64748B] text-[10px] font-semibold">&times; Meleset</span>`;
+        : `<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-[#1F1F1F] text-[#64748B] text-[10px] font-semibold">&times; Meleset</span>`;
       const livePill = r.source_split === "live_rolling"
         ? `<span class="px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[9px] font-bold uppercase">Live</span>`
         : "";
@@ -1176,7 +1176,7 @@ async function loadTrackRecord() {
               <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${sigCls}">${escapeHtml(r.predicted_full)}</span>
               ${livePill}
             </div>
-            <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">${escapeHtml(r.top_headline || "-")}</div>
+            <div class="text-[11px] text-[#64748B] dark:text-[#999999] truncate mt-0.5">${escapeHtml(r.top_headline || "-")}</div>
           </div>
           <div class="flex items-center gap-3 shrink-0">
             <span class="font-mono text-xs font-semibold ${retCls}">Besok: ${ret >= 0 ? "+" : ""}${ret.toFixed(2).replace(".", ",")}%</span>
@@ -1271,15 +1271,15 @@ async function runStockComparison() {
       const ret = Number(s.daily_return_pct || 0);
       const retCls = ret >= 0 ? "text-[#16A34A]" : "text-[#DC2626]";
       return `
-        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2">
+        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#121212] border border-[#E2E8F0] dark:border-[#242424] p-4 space-y-2">
           <div class="flex items-center justify-between">
             <strong class="text-sm text-[#0F172A] dark:text-white">${escapeHtml(s.code)}</strong>
-            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A]">${escapeHtml(u.overall_badge || "-")}</span>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A]">${escapeHtml(u.overall_badge || "-")}</span>
           </div>
           <div class="text-base font-bold tabular-nums text-[#0F172A] dark:text-white">
             ${fmtPrice(s.last_close, s.ticker)} <span class="text-xs ${retCls}">(${ret >= 0 ? "+" : ""}${ret.toFixed(2)}%)</span>
           </div>
-          <div class="space-y-1 text-[11px] text-[#475569] dark:text-[#CBD5E1] pt-1 border-t border-[#E2E8F0] dark:border-[#262B35]">
+          <div class="space-y-1 text-[11px] text-[#475569] dark:text-[#D4D4D4] pt-1 border-t border-[#E2E8F0] dark:border-[#242424]">
             <div class="flex justify-between"><span>Suasana Berita</span><strong>${escapeHtml(u.mood_label || "-")}</strong></div>
             <div class="flex justify-between"><span>Keyakinan Sistem</span><strong>${Number(u.confidence_pct || 0)}% (${escapeHtml(d.decision)})</strong></div>
             <div class="flex justify-between"><span>Fakta / Opini</span><strong>${c.factual || 0} Fakta · ${c.opinion || 0} Opini</strong></div>

@@ -155,3 +155,60 @@ input[type="range"]::-webkit-slider-thumb:hover {
 .editorial-line {
   border-bottom: 1px solid var(--border);
 }
+
+/* ==========================================================
+   Tema halaman pengguna ritel (/) — gelap pekat + aksen emerald
+   Hanya berlaku untuk <body class="ps-retail">, /research tidak terpengaruh.
+   ========================================================== */
+
+.ps-retail h1,
+.ps-retail h2,
+.ps-retail h3 {
+  font-family: 'Space Grotesk', 'Geist', system-ui, sans-serif;
+}
+.ps-retail h1 {
+  letter-spacing: -0.02em;
+}
+
+.ps-retail ::selection {
+  background: rgba(16, 185, 129, 0.35);
+}
+
+/* Cahaya hijau lembut di bagian atas halaman */
+body.ps-retail {
+  background-image: radial-gradient(ellipse 90% 45% at 50% -8%, rgba(5, 150, 105, 0.10), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+.dark body.ps-retail {
+  background-image: radial-gradient(ellipse 90% 45% at 50% -8%, rgba(16, 185, 129, 0.20), transparent 70%);
+}
+
+/* Header kaca */
+.dark .ps-retail > header {
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+
+/* Kode saham di hero memakai warna aksen */
+.ps-retail #u-hero-code {
+  color: #059669;
+}
+.dark .ps-retail #u-hero-code {
+  color: #10B981;
+}
+
+/* Kartu: sorotan hijau saat hover */
+.ps-retail main section.rounded-2xl,
+.ps-retail main section .rounded-xl {
+  transition: box-shadow 200ms ease, border-color 200ms ease;
+}
+.dark .ps-retail main section.rounded-2xl:hover {
+  box-shadow: 0 8px 28px rgba(16, 185, 129, 0.10);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+
+/* Scrollbar netral */
+.dark .ps-retail ::-webkit-scrollbar-thumb {
+  background: #2A2A2A;
+}
