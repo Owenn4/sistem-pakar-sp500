@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, Request
 from fastapi.responses import HTMLResponse
@@ -36,6 +37,7 @@ from expert_system import (
     fetch_live_news_for_ticker,
     fetch_market_pulse,
 )
+from expert_system.market_hours import annotate_articles
 
 app = FastAPI(
     title="Sistem Pakar Saham Indonesia (IHSG & LQ45)",
@@ -281,6 +283,27 @@ async def live_stock_analyze(req: LiveStockRequest):
     stock_info = fetch_stock_indicators(norm_tk, period="2y")
     raw_articles = fetch_live_news_for_ticker(norm_tk, max_articles=req.max_articles)
 
+    # Sambungkan time-decay & jam bursa BEI (WIB) agar berita hari ini/kemarin jauh lebih dominan dari berita lama
+    if raw_articles:
+        today_wib = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d")
+        t_ref = max(today_wib, str(stock_info.get("last_date") or today_wib))
+        trading_days = sorted(
+            {r["date"] for r in stock_info.get("history_60d", []) if r.get("date")} | {t_ref}
+        )
+        raw_articles = annotate_articles(
+            raw_articles,
+            t_date=t_ref,
+            trading_days=trading_days,
+            w_fresh=1.0,
+            w_same=0.75,
+            decay=1.4,
+            cutoff_at_close=False,
+        )
+        raw_articles.sort(
+            key=lambda a: (float(a.get("time_weight", 0.0)), a.get("published_at_wib", "")),
+            reverse=True,
+        )
+
     news_status = "ok" if len(raw_articles) > 0 else "empty_rss_fallback"
     warnings: List[str] = []
     if stock_info.get("status") != "ok":
@@ -302,13 +325,21 @@ async def live_stock_analyze(req: LiveStockRequest):
         ticker=norm_tk,
         ma20_50=stock_info.get("ma20_50", 0.0),
         opinion_weight=0.60,
+        use_target_weighting=True,
     )
     linguistic_facts = fuzzify(raw_facts)
     decision, cf, fired, trace = infer(linguistic_facts, raw_facts)
 
     # Hitung juga keputusan jika HANYA membaca Headline (sebagai pembanding)
     headline_only_inputs = [
-        {"headline": a["headline"], "body": "", "source": a.get("source", ""), "scope": a.get("scope", "MACRO_IHSG")}
+        {
+            "headline": a["headline"],
+            "body": "",
+            "source": a.get("source", ""),
+            "scope": a.get("scope", "MACRO_IHSG"),
+            "time_weight": a.get("time_weight", 1.0),
+            "news_kind": a.get("news_kind"),
+        }
         for a in raw_articles
     ]
     facts_head_only = make_facts(
@@ -320,6 +351,7 @@ async def live_stock_analyze(req: LiveStockRequest):
         ticker=norm_tk,
         ma20_50=stock_info.get("ma20_50", 0.0),
         opinion_weight=0.60,
+        use_target_weighting=True,
     )
     lf_head_only = fuzzify(facts_head_only)
     dec_head_only, cf_head_only, _, _ = infer(lf_head_only, facts_head_only)

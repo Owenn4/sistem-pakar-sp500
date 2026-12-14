@@ -485,6 +485,26 @@ function renderNewsList() {
       ? `<span class="px-2 py-0.5 rounded bg-[#FCE7F3] dark:bg-[rgba(219,39,119,0.2)] text-[#9D174D] dark:text-[#F9A8D4] text-[10px] font-semibold">Judul Lebay · Fokus Isi</span>`
       : "";
 
+    const alsoOthers = a.also_covered_by || [];
+    const clusterBadge = alsoOthers.length
+      ? `<span class="px-2 py-0.5 rounded bg-[#EDE9FE] dark:bg-[rgba(124,58,237,0.2)] text-[#5B21B6] dark:text-[#C4B5FD] text-[10px] font-semibold">Diliput ${alsoOthers.length + 1} media</span>`
+      : "";
+
+    const tw = Number(a.time_weight ?? 1);
+    const freshBadge = tw >= 0.70
+      ? `<span class="px-1.5 py-0.5 rounded bg-[#DCFCE7] dark:bg-[rgba(22,163,74,0.18)] text-[#166534] dark:text-[#86EFAC] text-[10px] font-medium">Segar</span>`
+      : "";
+
+    // Ambil 3 kata pemicu sentimen utama agar user melihat alasan penilaian AI
+    const trigTokens = (a.headline_tokens || [])
+      .filter((t) => Math.abs(Number(t.adjusted_score || 0)) >= 0.25)
+      .slice(0, 3)
+      .map((t) => {
+        const pos = Number(t.adjusted_score) > 0;
+        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${pos ? "bg-[#DCFCE7]/70 text-[#166534] dark:bg-[rgba(22,163,74,0.18)] dark:text-[#86EFAC]" : "bg-[#FEE2E2]/70 text-[#991B1B] dark:bg-[rgba(220,38,38,0.18)] dark:text-[#FCA5A5]"}">${escapeHtml(t.token)} (${pos ? "+" : "-"})</span>`;
+      }).join(" ");
+    const triggersHtml = trigTokens ? `<div class="flex flex-wrap items-center gap-1 pt-0.5"><span class="text-[10px] text-[#64748B] mr-0.5">Kata kunci:</span>${trigTokens}</div>` : "";
+
     const linkHtml = a.url
       ? `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#0F766E] dark:text-[#2DD4BF] hover:underline">Baca Sumber &rarr;</a>`
       : `<span class="text-[11px] text-[#94A3B8]">Ringkasan RSS</span>`;
@@ -497,8 +517,10 @@ function renderNewsList() {
               ${escapeHtml(a.topic_label || "Ekonomi")}
             </span>
             ${kindBadge}
+            ${freshBadge}
             <span class="text-xs font-semibold ${sentColor}">&bull; ${sentLabel}</span>
             ${cbBadge}
+            ${clusterBadge}
           </div>
           <div class="text-right shrink-0">
             <div class="text-base font-bold tabular-nums leading-none ${scoreColor}">${Number(a.impact_score_10 || 5).toFixed(1)}</div>
@@ -510,13 +532,16 @@ function renderNewsList() {
           ${escapeHtml(a.headline)}
         </h3>
 
-        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] px-3.5 py-2.5 text-xs text-[#334155] dark:text-[#CBD5E1] leading-relaxed">
-          <span class="font-semibold text-[#0F766E] dark:text-[#2DD4BF] mr-1">Dampak ke saham:</span>
-          ${escapeHtml(a.impact_summary || a.verification_explanation || "-")}
+        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] px-3.5 py-2.5 text-xs text-[#334155] dark:text-[#CBD5E1] leading-relaxed space-y-1.5">
+          <div>
+            <span class="font-semibold text-[#0F766E] dark:text-[#2DD4BF] mr-1">Dampak ke saham:</span>
+            ${escapeHtml(a.impact_summary || a.verification_explanation || "-")}
+          </div>
+          ${triggersHtml}
         </div>
 
         <div class="flex items-center justify-between pt-0.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
-          <span>${escapeHtml(a.source || "Media Finansial")} &bull; ${escapeHtml(a.published_at || "Terbaru")}</span>
+          <span>${escapeHtml(a.source || "Media Finansial")}${alsoOthers.length ? ` (+${alsoOthers.length} media: ${escapeHtml(alsoOthers.slice(0, 2).join(", "))})` : ""} &bull; ${escapeHtml(a.published_at || "Terbaru")}</span>
           ${linkHtml}
         </div>
       </article>

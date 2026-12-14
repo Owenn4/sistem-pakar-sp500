@@ -9,9 +9,11 @@ Mendukung:
 
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
+from urllib.parse import urlparse, parse_qs, unquote
 import requests
 from bs4 import BeautifulSoup
 import numpy as np
@@ -269,44 +271,93 @@ def _clean_html_text(raw_html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _unwrap_news_url(url: str) -> str:
+    """Mengambil URL portal berita asli dari tautan redirect Bing News (apiclick.aspx?url=...)."""
+    if not url:
+        return ""
+    if "bing.com/news/apiclick" in url:
+        try:
+            qs = parse_qs(urlparse(url).query)
+            if "url" in qs and qs["url"]:
+                return unquote(qs["url"][0])
+        except Exception:
+            pass
+    return url
+
+
 def _fetch_article_full_body_polite(url: str, fallback_desc: str = "") -> str:
     """
-    Mengambil paragraf isi berita dari portal berita terbuka Indonesia (CNBC Indonesia, Detik Finance, Antara)
+    Mengambil paragraf isi berita dari portal berita terbuka Indonesia
     secara sopan (polite timeout & caching). Tidak memaksa masuk ke situs ber-paywall seperti reuters.com.
     """
-    if not url or "bing.com/news/apiclick" in url or "news.google.com" in url or "reuters.com" in url:
+    real_url = _unwrap_news_url(url)
+    if not real_url or "bing.com/news/apiclick" in real_url or "news.google.com" in real_url or "reuters.com" in real_url:
         return fallback_desc
 
-    if url in _ARTICLE_BODY_CACHE:
-        return _ARTICLE_BODY_CACHE[url]
+    if real_url in _ARTICLE_BODY_CACHE:
+        return _ARTICLE_BODY_CACHE[real_url]
 
-    if not any(dom in url for dom in ("cnbcindonesia.com", "detik.com", "antaranews.com", "kontan.co.id")):
+    allowed_domains = (
+        "cnbcindonesia.com", "detik.com", "antaranews.com", "kontan.co.id",
+        "bisnis.com", "investor.id", "katadata.co.id", "kompas.com",
+        "liputan6.com", "sindonews.com", "okezone.com", "tempo.co", "idxchannel.com",
+    )
+    if not any(dom in real_url for dom in allowed_domains):
         return fallback_desc
 
     try:
-        res = requests.get(url, headers=HTTP_HEADERS, timeout=4.5)
+        res = requests.get(real_url, headers=HTTP_HEADERS, timeout=3.8)
         if res.status_code != 200:
             return fallback_desc
         soup = BeautifulSoup(res.text, "html.parser")
         paragraphs = []
         for p in soup.find_all("p"):
             txt = p.get_text(" ", strip=True)
-            # Filter kalimat navigasi/iklan pendek
-            if len(txt) >= 45 and not any(skip in txt.lower() for skip in ("baca juga:", "advertisement", "scroll to continue", "copyright")):
+            low = txt.lower()
+            if (
+                len(txt) >= 50
+                and not any(
+                    skip in low
+                    for skip in (
+                        "baca juga", "simak juga", "lihat juga", "advertisement",
+                        "scroll to continue", "copyright", "pewarta", "editor:",
+                        "artikel ini telah tayang", "dapatkan informasi",
+                    )
+                )
+            ):
                 paragraphs.append(txt)
             if len(paragraphs) >= 6:
                 break
         if paragraphs:
             full_text = " ".join(paragraphs)
-            _ARTICLE_BODY_CACHE[url] = full_text
+            _ARTICLE_BODY_CACHE[real_url] = full_text
             return full_text
     except Exception:
         pass
     return fallback_desc
 
 
-def _is_recent_pubdate(raw_pubdate: str, max_age_days: int = 14) -> bool:
-    """Memastikan artikel RSS berasal dari rentang waktu segar (<= max_age_days) agar berita usang tersaring."""
+_WIB_TZ = timezone(timedelta(hours=7))
+
+
+def _parse_pubdate_wib(raw_pubdate: str) -> Tuple[Optional[datetime], str, str]:
+    """Mengonversi pubDate RSS ke waktu WIB (UTC+7): (dt_wib, 'YYYY-MM-DD HH:MM:SS', label_ui)."""
+    if not raw_pubdate or raw_pubdate in ("Terbaru", "Hari Ini"):
+        now_wib = datetime.now(_WIB_TZ)
+        return now_wib, now_wib.strftime("%Y-%m-%d %H:%M:%S"), "Terbaru"
+    try:
+        dt = parsedate_to_datetime(raw_pubdate.strip())
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        dt_wib = dt.astimezone(_WIB_TZ)
+        return dt_wib, dt_wib.strftime("%Y-%m-%d %H:%M:%S"), dt_wib.strftime("%d %b %Y, %H:%M WIB")
+    except Exception:
+        now_wib = datetime.now(_WIB_TZ)
+        return None, "", str(raw_pubdate)[:16]
+
+
+def _is_recent_pubdate(raw_pubdate: str, max_age_days: int = 7) -> bool:
+    """Memastikan artikel RSS berasal dari rentang waktu segar (<= max_age_days)."""
     if not raw_pubdate or raw_pubdate in ("Terbaru", "Hari Ini"):
         return True
     try:
@@ -317,6 +368,79 @@ def _is_recent_pubdate(raw_pubdate: str, max_age_days: int = 14) -> bool:
         return dt >= cutoff
     except Exception:
         return True
+
+
+_DEDUP_STOPWORDS = {
+    "dan", "di", "ke", "dari", "yang", "untuk", "pada", "dengan", "atau", "ini",
+    "itu", "akan", "dalam", "bisa", "ada", "jadi", "karena", "agar", "saham",
+    "ihsg", "hari", "ini", "berita", "hari", "the", "of", "in", "to", "for", "and",
+    "on", "at", "as", "is", "are", "with", "by", "simak", "intip", "berikut",
+}
+
+
+def _event_tokens(headline: str) -> set:
+    toks = set(re.findall(r"[a-z0-9]+", (headline or "").lower()))
+    return {t for t in toks if len(t) >= 3 and t not in _DEDUP_STOPWORDS}
+
+
+def deduplicate_cross_media_articles(articles: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Mengelompokkan berita peristiwa yang sama yang diliput beberapa portal media pada hari berdekatan (±1 hari),
+    sehingga 1 kejadian tidak dihitung berulang kali di model, sambil mencatat daftar media peliput lain.
+    """
+    if len(articles) <= 1:
+        return articles
+
+    # Urutkan kandidat terbaik dahulu: isi panjang + sumber kredibel + terbaru
+    def _rank_key(a: Dict[str, Any]) -> Tuple[int, float, str]:
+        has_full = 1 if len(a.get("body", "")) > max(120, len(a.get("headline", "")) + 40) else 0
+        src = (a.get("source") or "").lower()
+        src_prio = 2.0 if "reuters" in src else 1.5 if any(s in src for s in ("kontan", "cnbc", "detik", "antara", "bisnis")) else 1.0
+        return (has_full, src_prio, a.get("published_at_wib", ""))
+
+    ordered = sorted(articles, key=_rank_key, reverse=True)
+    kept: List[Dict[str, Any]] = []
+    kept_toks: List[set] = []
+
+    for art in ordered:
+        toks = _event_tokens(art.get("headline", ""))
+        d_art = (art.get("published_at_wib") or "")[:10]
+        matched_idx: Optional[int] = None
+
+        for idx, base in enumerate(kept):
+            d_base = (base.get("published_at_wib") or "")[:10]
+            # Hanya gabungkan jika terbit pada tanggal berdekatan (±1 hari kalender)
+            if d_art and d_base:
+                try:
+                    delta_days = abs((datetime.strptime(d_art, "%Y-%m-%d") - datetime.strptime(d_base, "%Y-%m-%d")).days)
+                    if delta_days > 1:
+                        continue
+                except ValueError:
+                    pass
+            base_t = kept_toks[idx]
+            if not toks or not base_t:
+                continue
+            inter = len(toks & base_t)
+            union = len(toks | base_t)
+            jaccard = inter / union if union else 0.0
+            if jaccard >= 0.42 or (inter >= 4 and inter / min(len(toks), len(base_t)) >= 0.65):
+                matched_idx = idx
+                break
+
+        if matched_idx is not None:
+            src_other = art.get("source") or "Media Lain"
+            others = kept[matched_idx].setdefault("also_covered_by", [])
+            if src_other not in others and src_other != kept[matched_idx].get("source"):
+                others.append(src_other)
+            kept[matched_idx]["cluster_size"] = 1 + len(others)
+        else:
+            item = dict(art)
+            item.setdefault("also_covered_by", [])
+            item.setdefault("cluster_size", 1)
+            kept.append(item)
+            kept_toks.append(toks)
+
+    return kept
 
 
 def _has_market_keyword(text: str, keywords: List[str]) -> bool:
@@ -339,8 +463,9 @@ _MACRO_FINANCE_KEYWORDS = [
 
 def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) -> List[Dict[str, Any]]:
     """
-    Mengambil 10-15 berita terbaru (Headline + Isi Berita) untuk saham yang di-request + Makro IHSG.
-    Dilengkapi filter kesegaran tanggal (<= 14 hari) dan pencocokan kata kunci berbasis batas kata.
+    Mengambil berita terbaru (Headline + Isi Berita Penuh + waktu WIB) untuk saham yang di-request + Makro IHSG.
+    Meliputi: unwrap tautan Bing, fetch isi penuh paralel, klasterisasi duplikat lintas media,
+    serta filter relevansi ketat untuk berita spesifik emiten.
     """
     norm = normalize_indo_ticker(ticker)
     now = time.time()
@@ -348,16 +473,16 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
         return _NEWS_CACHE[norm]["articles"][:max_articles]
 
     meta = get_ticker_metadata(norm)
-    collected: List[Dict[str, Any]] = []
+    raw_pool: List[Dict[str, Any]] = []
     seen_titles = set()
 
-    def _add_article(title: str, body: str, source: str, url: str, pub_date: str, scope: str, raw_pub_date: str = ""):
-        if not _is_recent_pubdate(raw_pub_date or pub_date, max_age_days=14):
+    def _add_candidate(title: str, body: str, source: str, url: str, raw_pub_date: str, scope: str):
+        real_url = _unwrap_news_url(url)
+        if "advertorial" in real_url.lower():
             return
         clean_t = re.sub(r"\s+", " ", (title or "")).strip()
         if not clean_t or len(clean_t) < 15:
             return
-        # Pastikan berita makro tetap relevan dengan ekonomi/pasar modal (bukan clickbait non-finansial)
         if scope == "MACRO_IHSG":
             in_title = _has_market_keyword(clean_t, _MACRO_FINANCE_KEYWORDS)
             body_hits = sum(1 for kw in _MACRO_FINANCE_KEYWORDS if re.search(rf"\b{re.escape(kw)}\b", (clean_t + " " + (body or "")[:500]).lower()))
@@ -367,37 +492,44 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
         if t_key in seen_titles:
             return
         seen_titles.add(t_key)
+        real_url = _unwrap_news_url(url)
+        _, wib_str, ui_date = _parse_pubdate_wib(raw_pub_date)
         clean_b = _clean_html_text(body)
-        # Bersihkan pengulangan judul di awal deskripsi
         if clean_b.lower().startswith(clean_t.lower()[:40]):
             clean_b = clean_b[len(clean_t):].strip(" -–—:")
-        collected.append({
+        raw_pool.append({
             "headline": clean_t,
             "body": clean_b if len(clean_b) >= 25 else clean_t,
             "source": source,
-            "url": url,
-            "published_at": pub_date or "Hari Ini",
+            "url": real_url,
+            "published_at": ui_date or "Terbaru",
+            "published_at_wib": wib_str,
+            "raw_pub_date": raw_pub_date,
             "scope": scope,
         })
 
-    # 1. Ambil Berita Spesifik Emiten via Bing News RSS (memuat lead paragraph isi berita)
+    # 1. Ambil Berita Spesifik Emiten via Bing News RSS (tanpa kata generik 'saham'/'ihsg')
     if norm != "^JKSE":
         try:
             q_ticker = requests.utils.quote(f"{meta['code']} \"{meta['name'].replace('PT ', '').replace(' Tbk', '')}\" saham")
             r_bing = requests.get(f"https://www.bing.com/news/search?q={q_ticker}&format=rss", headers=HTTP_HEADERS, timeout=5)
             if r_bing.status_code == 200:
                 soup_b = BeautifulSoup(r_bing.content, "xml")
-                for item in soup_b.find_all("item")[:10]:
+                for item in soup_b.find_all("item")[:12]:
                     t_text = item.title.text if item.title else ""
                     d_text = item.description.text if item.description else ""
                     l_text = item.link.text if item.link else ""
                     raw_p = item.pubDate.text if item.pubDate else ""
-                    p_text = raw_p[:16] if raw_p else "Terbaru"
-                    if not _has_market_keyword(t_text + " " + d_text, meta["keywords"] + ["saham", "ihsg", "emiten"]):
+                    comb_b = t_text + " " + d_text
+                    if _has_market_keyword(comb_b, meta["keywords"]):
+                        sc_b = "TICKER_SPECIFIC"
+                    elif _has_market_keyword(comb_b, _MACRO_FINANCE_KEYWORDS):
+                        sc_b = "MACRO_IHSG"
+                    else:
                         continue
                     src_tag = item.find("News:Source") or item.find("source")
                     src_name = src_tag.text if src_tag else "Media Pasar Modal ID"
-                    _add_article(t_text, d_text, src_name, l_text, p_text, "TICKER_SPECIFIC", raw_pub_date=raw_p)
+                    _add_candidate(t_text, d_text, src_name, l_text, raw_p, sc_b)
         except Exception:
             pass
 
@@ -412,55 +544,21 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
                 d_text = item.description.text if item.description else ""
                 l_text = item.link.text if item.link else ""
                 raw_p = item.pubDate.text if item.pubDate else ""
-                p_text = raw_p[:16] if raw_p else "Terbaru"
                 tk_kws = [k for k in meta["keywords"] if k not in ("ihsg", "saham")]
-                scope_type = "TICKER_SPECIFIC" if _has_market_keyword(t_text + " " + d_text, tk_kws) else "MACRO_IHSG"
+                scope_type = "TICKER_SPECIFIC" if (norm != "^JKSE" and _has_market_keyword(t_text + " " + d_text, tk_kws)) else "MACRO_IHSG"
                 if scope_type == "MACRO_IHSG" and not _has_market_keyword(t_text + " " + d_text, ["indonesia", "rupiah", "jakarta", "ihsg", "bank indonesia", "stocks", "economy"]):
                     continue
-                _add_article(t_text, d_text, "Reuters (International Financial Wire)", l_text, p_text, scope_type, raw_pub_date=raw_p)
+                _add_candidate(t_text, d_text, "Reuters (International Financial Wire)", l_text, raw_p, scope_type)
     except Exception:
         pass
 
-    # 3. Ambil Berita CNBC Indonesia Market RSS + Ekstraksi Isi Artikel Lengkap (Polite Fetch)
-    try:
-        r_cnbc = requests.get("https://www.cnbcindonesia.com/market/rss", headers=HTTP_HEADERS, timeout=5)
-        if r_cnbc.status_code == 200:
-            soup_c = BeautifulSoup(r_cnbc.content, "xml")
-            items_c = soup_c.find_all("item")
-            matched_items = []
-            macro_items = []
-            for it in items_c:
-                tt = it.title.text if it.title else ""
-                dd = it.description.text if it.description else ""
-                combined = tt + " " + dd
-                if norm != "^JKSE" and _has_market_keyword(combined, meta["keywords"]):
-                    matched_items.append((it, "TICKER_SPECIFIC"))
-                elif _has_market_keyword(combined, _MACRO_FINANCE_KEYWORDS):
-                    macro_items.append((it, "MACRO_IHSG"))
-
-            selected_cnbc = (matched_items[:4] + macro_items[:5])[:6]
-            full_fetch_count = 0
-            for it, sc in selected_cnbc:
-                t_text = it.title.text if it.title else ""
-                d_text = _clean_html_text(it.description.text if it.description else "")
-                l_text = it.link.text.strip() if it.link else ""
-                raw_p = it.pubDate.text if it.pubDate else ""
-                p_text = raw_p[:16] if raw_p else "Hari Ini"
-                body_text = d_text
-                if full_fetch_count < 3 and l_text:
-                    body_text = _fetch_article_full_body_polite(l_text, d_text)
-                    full_fetch_count += 1
-                _add_article(t_text, body_text, "CNBC Indonesia Market", l_text, p_text, sc, raw_pub_date=raw_p)
-    except Exception:
-        pass
-
-    # 4. Ambil Berita Antara Ekonomi & Detik Finance RSS
-    for feed_name, feed_url in [
+    # 3. Ambil Berita RSS Portal Lokal Langsung (CNBC, Antara, Detik, Bisnis/Kontan)
+    direct_feeds = [
+        ("CNBC Indonesia Market", "https://www.cnbcindonesia.com/market/rss"),
         ("Antara News Ekonomi", "https://www.antaranews.com/rss/ekonomi-finansial.xml"),
         ("Detik Finance", "https://finance.detik.com/rss"),
-    ]:
-        if len(collected) >= max_articles:
-            break
+    ]
+    for feed_name, feed_url in direct_feeds:
         try:
             r_fd = requests.get(feed_url, headers=HTTP_HEADERS, timeout=4.5)
             if r_fd.status_code == 200:
@@ -470,23 +568,75 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
                     d_text = _clean_html_text(it.description.text if it.description else "")
                     l_text = it.link.text.strip() if it.link else ""
                     raw_p = it.pubDate.text if it.pubDate else ""
-                    p_text = raw_p[:16] if raw_p else "Hari Ini"
                     comb = t_text + " " + d_text
                     if norm != "^JKSE" and _has_market_keyword(comb, meta["keywords"]):
-                        body_text = _fetch_article_full_body_polite(l_text, d_text) if len(d_text) < 80 else d_text
-                        _add_article(t_text, body_text, feed_name, l_text, p_text, "TICKER_SPECIFIC", raw_pub_date=raw_p)
+                        _add_candidate(t_text, d_text, feed_name, l_text, raw_p, "TICKER_SPECIFIC")
                     elif _has_market_keyword(comb, _MACRO_FINANCE_KEYWORDS):
-                        body_text = _fetch_article_full_body_polite(l_text, d_text) if len(d_text) < 80 else d_text
-                        _add_article(t_text, body_text, feed_name, l_text, p_text, "MACRO_IHSG", raw_pub_date=raw_p)
-                    if len(collected) >= max_articles:
-                        break
+                        _add_candidate(t_text, d_text, feed_name, l_text, raw_p, "MACRO_IHSG")
         except Exception:
             pass
 
-    # Jangan mencampur artikel sintetis ke dalam hasil berita live.
-    # Jika RSS benar-benar kosong (misal offline), kembalikan list kosong agar sistem tidak memakai berita palsu.
-    _NEWS_CACHE[norm] = {"ts": now, "articles": collected}
-    return collected[:max_articles]
+    # Prioritaskan jendela 7 hari terakhir; fallback ke 14 hari jika terlalu sepi (< 3 berita)
+    recent_7d = [a for a in raw_pool if _is_recent_pubdate(a.get("raw_pub_date", ""), max_age_days=7)]
+    selected_pool = recent_7d if len(recent_7d) >= 3 else [
+        a for a in raw_pool if _is_recent_pubdate(a.get("raw_pub_date", ""), max_age_days=14)
+    ]
+
+    # Urutkan sementara: spesifik ticker & terbaru lebih dulu sebelum mengambil isi penuh
+    selected_pool.sort(
+        key=lambda a: (1 if a["scope"] == "TICKER_SPECIFIC" else 0, a.get("published_at_wib", "")),
+        reverse=True,
+    )
+    selected_pool = selected_pool[: max_articles + 6]
+
+    # 4. Ambil isi artikel penuh secara paralel untuk artikel dengan deskripsi singkat (< 260 karakter)
+    need_body = [
+        (i, a) for i, a in enumerate(selected_pool)
+        if a.get("url") and len(a.get("body", "")) < 260
+    ][:12]
+    if need_body:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futs = {
+                pool.submit(_fetch_article_full_body_polite, a["url"], a["body"]): i
+                for i, a in need_body
+            }
+            for fut in as_completed(futs):
+                idx = futs[fut]
+                try:
+                    full_txt = fut.result()
+                    if full_txt and len(full_txt) > len(selected_pool[idx]["body"]):
+                        selected_pool[idx]["body"] = full_txt
+                except Exception:
+                    pass
+
+    # 5. Klasterisasi duplikat peristiwa lintas media agar 1 kejadian tidak terhitung 4 kali
+    deduped = deduplicate_cross_media_articles(selected_pool)
+    for a in deduped:
+        a.pop("raw_pub_date", None)
+
+    # Jaga keseimbangan: untuk emiten spesifik, dahulukan hingga separuh slot utk berita TICKER_SPECIFIC terbaru
+    if norm != "^JKSE":
+        tk_list = sorted(
+            [a for a in deduped if a.get("scope") == "TICKER_SPECIFIC"],
+            key=lambda a: a.get("published_at_wib", ""),
+            reverse=True,
+        )
+        mc_list = sorted(
+            [a for a in deduped if a.get("scope") != "TICKER_SPECIFIC"],
+            key=lambda a: a.get("published_at_wib", ""),
+            reverse=True,
+        )
+        tk_keep = tk_list[: max(4, max_articles // 2)]
+        mc_keep = mc_list[: max(0, max_articles - len(tk_keep))]
+        final_list = tk_keep + mc_keep
+        if len(final_list) < max_articles:
+            used_ids = {id(x) for x in final_list}
+            final_list.extend([x for x in tk_list + mc_list if id(x) not in used_ids][: max_articles - len(final_list)])
+        deduped = final_list
+
+    deduped.sort(key=lambda a: (1 if a.get("scope") == "TICKER_SPECIFIC" else 0, a.get("published_at_wib", "")), reverse=True)
+    _NEWS_CACHE[norm] = {"ts": now, "articles": deduped}
+    return deduped[:max_articles]
 
 
 def fetch_market_pulse() -> Dict[str, Any]:

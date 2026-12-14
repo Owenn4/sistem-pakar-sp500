@@ -390,8 +390,36 @@ def preprocess(text: str) -> List[str]:
     return norm_tokens
 
 
-def _word_score(tokens: List[str], i: int) -> float:
-    """Hitung skor token ke-i dengan memperhatikan penguat, pelemah, dan negasi di sekitarnya."""
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.,;!?:\n]+|\b(?:namun|tetapi|tapi|justru|melainkan|padahal|sedangkan|sebaliknya|akan tetapi|however|but|yet|although|despite)\b",
+    re.IGNORECASE,
+)
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+|\n+")
+_QUESTION_START_RE = re.compile(
+    r"^(?:apakah|akankah|benarkah|mungkinkah|bisakah|benarkah|mengapa|kenapa)\b",
+    re.IGNORECASE,
+)
+_KNOWN_ISSUER_GROUPS: Dict[str, List[str]] = {
+    "BBCA": ["bbca", "bca", "bank central asia"],
+    "BBRI": ["bbri", "bri", "bank rakyat indonesia"],
+    "BMRI": ["bmri", "mandiri", "bank mandiri"],
+    "BBNI": ["bbni", "bni", "bank negara indonesia"],
+    "TLKM": ["tlkm", "telkom", "telkomsel"],
+    "ASII": ["asii", "astra", "astra international"],
+    "ADRO": ["adro", "adaro", "alamtri"],
+    "ANTM": ["antm", "antam", "aneka tambang"],
+    "PTBA": ["ptba", "bukit asam"],
+    "ICBP": ["icbp", "indofood cbp"],
+    "INDF": ["indofood", "indf"],
+    "PGAS": ["pgas", "perusahaan gas"],
+    "GOTO": ["goto", "gojek", "tokopedia"],
+    "UNVR": ["unvr", "unilever"],
+    "BRIS": ["bris", "bsi", "bank syariah indonesia"],
+}
+
+
+def _word_score(tokens: List[str], i: int, neg_window: int = 8) -> float:
+    """Hitung skor token ke-i dalam 1 klausa dengan penguat, pelemah, dan negasi hingga 8 kata sebelum token."""
     s = LEXICON.get(tokens[i], 0.0)
     if s == 0.0:
         return 0.0
@@ -403,40 +431,114 @@ def _word_score(tokens: List[str], i: int) -> float:
             s *= INTENSIFIERS[w]
         elif w in DAMPENERS:
             s *= DAMPENERS[w]
-        elif j < i and (w in NEGATIONS or w.endswith("n't")):
-            s *= -0.8
+    neg_start = max(0, i - neg_window)
+    if any(tokens[j] in NEGATIONS or tokens[j].endswith("n't") for j in range(neg_start, i)):
+        s *= -0.8
     return max(-1.0, min(1.0, s))
 
 
-def headline_sentiment(text: str, is_body: bool = False) -> Tuple[float, Dict[str, float]]:
+def _sentence_target_weight(sentence: str, target_keywords: Optional[List[str]]) -> float:
+    """Memberi bobot lebih tinggi pada kalimat yang menyebut saham target, serta meredam kalimat tanya/pesaing."""
+    s = (sentence or "").strip()
+    if not s:
+        return 1.0
+    w = 1.0
+    if s.endswith("?") or _QUESTION_START_RE.search(s):
+        w *= 0.25
+
+    if not target_keywords:
+        return w
+
+    low = s.lower()
+    tgt_kws = [k.lower() for k in target_keywords if k and len(k.strip()) >= 2]
+    has_target = any(re.search(rf"\b{re.escape(k)}\b", low) for k in tgt_kws)
+    if has_target:
+        return min(1.45, w * 1.35)
+
+    # Cek apakah kalimat membahas emiten pesaing tanpa menyebut saham target
+    tgt_set = set(tgt_kws)
+    for aliases in _KNOWN_ISSUER_GROUPS.values():
+        if any(a in tgt_set for a in aliases):
+            continue
+        if any(re.search(rf"\b{re.escape(a)}\b", low) for a in aliases):
+            return w * 0.30
+    return w
+
+
+def _tokenize_clause_aware(
+    text: str,
+    target_keywords: Optional[List[str]] = None,
+) -> Tuple[List[str], List[float], List[float], List[bool]]:
+    """
+    Tokenisasi per kalimat & klausa agar:
+    1. Negasi dapat menjangkau hingga 6 kata ke belakang selama masih dalam 1 klausa (tidak menyeberangi koma/titik/'namun').
+    2. Kalimat tanya & kalimat tentang emiten lain diredam bobotnya.
+    """
+    all_toks: List[str] = []
+    all_raw: List[float] = []
+    all_scores: List[float] = []
+    all_flipped: List[bool] = []
+
+    sentences = [s.strip() for s in _SENTENCE_SPLIT_RE.split(str(text or "")) if s.strip()]
+    if not sentences:
+        return all_toks, all_raw, all_scores, all_flipped
+
+    for sent in sentences:
+        sent_w = _sentence_target_weight(sent, target_keywords)
+        clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(sent) if c.strip()]
+        if not clauses:
+            clauses = [sent]
+        for clause in clauses:
+            ctok = preprocess(clause)
+            if not ctok:
+                continue
+            craw = [LEXICON.get(w, 0.0) for w in ctok]
+            csc = [_word_score(ctok, i, neg_window=8) for i in range(len(ctok))]
+            cflip = [False] * len(ctok)
+
+            # Pembalikan polaritas kata arah di sekitar FLIP_TOI dalam klausa yang sama
+            for i, w in enumerate(ctok):
+                if w in DIRECTION:
+                    cands = [
+                        (abs(j - i), j, ctok[j])
+                        for j in range(max(0, i - WINDOW), min(len(ctok), i + WINDOW + 1))
+                        if j != i and ctok[j] in TOI2ASPECT
+                    ]
+                    if cands:
+                        dist, near_idx, near = min(cands, key=lambda c: (c[0], c[2] not in FLIP_TOI))
+                        if near in FLIP_TOI and not any(c[0] == dist and c[2] not in FLIP_TOI for c in cands):
+                            csc[i] = -csc[i] if csc[i] != 0 else (0.45 if w in DOWN_WORDS else -0.45)
+                            cflip[i] = True
+                            if w in DOWN_WORDS and csc[near_idx] < 0:
+                                csc[near_idx] = abs(csc[near_idx]) * 0.5
+                                cflip[near_idx] = True
+
+            if sent_w != 1.0:
+                csc = [sc * sent_w for sc in csc]
+
+            all_toks.extend(ctok)
+            all_raw.extend(craw)
+            all_scores.extend(csc)
+            all_flipped.extend(cflip)
+
+    return all_toks, all_raw, all_scores, all_flipped
+
+
+def headline_sentiment(
+    text: str,
+    is_body: bool = False,
+    target_keywords: Optional[List[str]] = None,
+) -> Tuple[float, Dict[str, float]]:
     """
     Menghitung (skor_sentimen_keseluruhan, {aspek: skor_aspek}) pada teks (Headline maupun Body).
-    Skor berada pada rentang [-1.0, +1.0].
+    Mendukung jendela negasi per klausa (hingga 6 kata) serta pembobotan kalimat fokus target.
     """
-    tok = preprocess(text)
+    tok, _, scores, _ = _tokenize_clause_aware(text, target_keywords=target_keywords)
     if not tok:
         return 0.0, {}
 
-    scores = [_word_score(tok, i) for i in range(len(tok))]
-
-    # Pembalikan polaritas kata arah di sekitar FLIP_TOI (misal: "inflasi melandai / turun" -> positif)
-    for i, w in enumerate(tok):
-        if w in DIRECTION:
-            cands = [
-                (abs(j - i), j, tok[j])
-                for j in range(max(0, i - WINDOW), min(len(tok), i + WINDOW + 1))
-                if j != i and tok[j] in TOI2ASPECT
-            ]
-            if cands:
-                dist, near_idx, near = min(cands, key=lambda c: (c[0], c[2] not in FLIP_TOI))
-                if near in FLIP_TOI and not any(c[0] == dist and c[2] not in FLIP_TOI for c in cands):
-                    scores[i] = -scores[i] if scores[i] != 0 else (0.45 if w in DOWN_WORDS else -0.45)
-                    # Jika FLIP_TOI itu sendiri punya skor negatif (misal 'pengangguran' -0.55) tapi ia turun, netralisir/balikkan
-                    if w in DOWN_WORDS and scores[near_idx] < 0:
-                        scores[near_idx] = abs(scores[near_idx]) * 0.5
-
     # Normalisasi sublinear untuk teks panjang agar isi berita tidak mengalami saturasi skala dibanding headline
-    active_count = sum(1 for sc in scores if sc != 0.0)
+    active_count = sum(1 for sc in scores if abs(sc) > 1e-6)
     if (is_body or len(tok) > 25) and active_count > 3:
         denom = max(1.0, math.sqrt(max(active_count * 2.2, 16)) * ((active_count / 3.0) ** 0.25))
     else:
@@ -449,7 +551,6 @@ def headline_sentiment(text: str, is_body: bool = False) -> Tuple[float, Dict[st
         if a is None:
             continue
         lo, hi = max(0, i - WINDOW), min(len(tok), i + WINDOW + 1)
-        # Sertakan juga skor dari kata TOI itu sendiri jika punya bobot di LEXICON (misal 'laba', 'dividen', 'netbuy')
         self_score = scores[i] * 0.75
         neighbor_score = sum(scores[j] / (1 + abs(j - i)) for j in range(lo, hi) if j != i)
         asp.setdefault(a, []).append(self_score + neighbor_score)
@@ -460,27 +561,7 @@ def headline_sentiment(text: str, is_body: bool = False) -> Tuple[float, Dict[st
 
 def analyze_headline_detail(text: str) -> Dict[str, Any]:
     """Mengembalikan rincian token demi token untuk visualisasi inspeksi FiGAS di UI."""
-    tok = preprocess(text)
-    raw_scores = [LEXICON.get(w, 0.0) for w in tok]
-    adj_scores = [_word_score(tok, i) for i in range(len(tok))]
-
-    flipped_flags = [False] * len(tok)
-    for i, w in enumerate(tok):
-        if w in DIRECTION:
-            cands = [
-                (abs(j - i), j, tok[j])
-                for j in range(max(0, i - WINDOW), min(len(tok), i + WINDOW + 1))
-                if j != i and tok[j] in TOI2ASPECT
-            ]
-            if cands:
-                dist, near_idx, near = min(cands, key=lambda c: (c[0], c[2] not in FLIP_TOI))
-                if near in FLIP_TOI and not any(c[0] == dist and c[2] not in FLIP_TOI for c in cands):
-                    adj_scores[i] = -adj_scores[i] if adj_scores[i] != 0 else (0.45 if w in DOWN_WORDS else -0.45)
-                    flipped_flags[i] = True
-                    if w in DOWN_WORDS and adj_scores[near_idx] < 0:
-                        adj_scores[near_idx] = abs(adj_scores[near_idx]) * 0.5
-                        flipped_flags[near_idx] = True
-
+    tok, raw_scores, adj_scores, flipped_flags = _tokenize_clause_aware(text)
     overall, asp = headline_sentiment(text)
 
     tokens_detail = []
@@ -538,6 +619,7 @@ def analyze_article_headline_vs_body(
     url: str = "",
     published_at: str = "",
     scope: str = "MACRO_IHSG",
+    target_keywords: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     INOVASI INTI: Membandingkan Skor Headline vs Skor Isi Berita (Body).
@@ -554,7 +636,7 @@ def analyze_article_headline_vs_body(
            Kombinasi 35% headline + 65% isi berita.
         4. 'HEADLINE_ONLY'         -> Jika hanya judul yang tersedia.
     """
-    h_score, h_asp = headline_sentiment(headline)
+    h_score, h_asp = headline_sentiment(headline, target_keywords=target_keywords)
     h_toks = preprocess(headline)
     sensational_hits = [w for w in h_toks if w in SENSATIONAL_WORDS]
 
@@ -570,7 +652,7 @@ def analyze_article_headline_vs_body(
         cleaned_body = ""
     else:
         cleaned_body = _clean_article_body(body)
-        b_score, b_asp = headline_sentiment(cleaned_body, is_body=True)
+        b_score, b_asp = headline_sentiment(cleaned_body, is_body=True, target_keywords=target_keywords)
         discrepancy = abs(h_score - b_score)
 
         # Deteksi 1: Headline Clickbait / Hiperbolis (Judul jauh lebih ekstrem/sensasional dibanding substansi isi)

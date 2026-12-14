@@ -149,12 +149,18 @@ def make_facts(
     ticker: str = "^JKSE",
     ma20_50: float = 0.0,
     opinion_weight: float = 1.0,
+    use_target_weighting: bool = False,
 ) -> Dict[str, Any]:
     """
     Membangun kamus fakta numerik dari daftar artikel berita (masing-masing punya Headline + Isi Berita)
     serta indikator teknikal saham.
     Mendukung input berupa List[Dict] (artikel lengkap dengan headline & body) maupun List[str] (headline/teks).
     """
+    target_kws: Optional[List[str]] = None
+    if use_target_weighting and ticker and ticker != "^JKSE":
+        from .indo_market import get_ticker_metadata
+        target_kws = get_ticker_metadata(ticker).get("keywords")
+
     analyzed_articles: List[Dict[str, Any]] = []
 
     for item in headlines or []:
@@ -163,6 +169,7 @@ def make_facts(
             b_text = str(item.get("body") or item.get("description") or "").strip()
             if not h_text:
                 continue
+            item_kws = target_kws if (item.get("scope") == "TICKER_SPECIFIC" and target_kws) else None
             art = analyze_article_headline_vs_body(
                 headline=h_text,
                 body=b_text,
@@ -170,9 +177,13 @@ def make_facts(
                 url=str(item.get("url") or ""),
                 published_at=str(item.get("published_at") or ""),
                 scope=str(item.get("scope") or "MACRO_IHSG"),
+                target_keywords=item_kws,
             )
-            # Bobot Time-Decay & Sesi Bursa (opsional, diisi oleh market_hours.annotate_articles)
+            # Bobot Time-Decay & Sesi Bursa + Info Klaster Duplikat
             art["time_weight"] = float(item.get("time_weight", 1.0))
+            art["cluster_size"] = int(item.get("cluster_size", 1))
+            art["also_covered_by"] = list(item.get("also_covered_by", []))
+            art["is_cluster_duplicate"] = bool(item.get("is_cluster_duplicate", False))
             for k in ("session", "absorption_lag", "published_at_wib"):
                 if k in item:
                     art[k] = item[k]
@@ -231,9 +242,11 @@ def make_facts(
         if not arts:
             return 0.0
         weights = [
-            float(a.get("source_weight", 1.0))
-            * float(a.get("time_weight", 1.0))
-            * (float(opinion_weight) if a.get("news_kind") == "SPECULATIVE_OPINION" else 1.0)
+            0.0 if a.get("is_cluster_duplicate") else (
+                float(a.get("source_weight", 1.0))
+                * float(a.get("time_weight", 1.0))
+                * (float(opinion_weight) if a.get("news_kind") == "SPECULATIVE_OPINION" else 1.0)
+            )
             for a in arts
         ]
         vals = [float(a.get(key, 0.0)) for a in arts]

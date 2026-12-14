@@ -60,3 +60,41 @@ def test_2y_dataset_accuracy_and_clickbait_improvement():
     rf_rows = [m for m in data.get("model_comparison", []) if "Random Forest" in m.get("model", "")]
     if rf_rows:
         assert metrics["test_accuracy_full"] > rf_rows[0]["accuracy"]
+
+
+def test_live_nlp_and_fetcher_hardening():
+    from expert_system.indo_market import _unwrap_news_url, deduplicate_cross_media_articles
+
+    # 1. Clause-aware negation: jarak >2 kata dalam 1 klausa tetap dibalik, & terhenti di 'justru'
+    sc_deny, _ = headline_sentiment("Perseroan membantah tegas kabar bahwa anak usaha mengalami gagal bayar")
+    assert sc_deny > 0.0, f"Long-range negation failed: {sc_deny}"
+    sc_split, _ = headline_sentiment("Laba tidak turun, justru saham melesat")
+    assert sc_split > 0.4, f"Clause split failed: {sc_split}"
+
+    # 2. Target-sentence weighting & question dampening
+    sc_tgt, _ = headline_sentiment(
+        "Laba BCA anjlok drastis dan tertekan. Namun laba Bank Mandiri melonjak dan solid.",
+        is_body=True,
+        target_keywords=["bmri", "mandiri", "bank mandiri"],
+    )
+    assert sc_tgt > 0.0, f"Competitor sentence still dominated BMRI: {sc_tgt}"
+
+    sc_q, _ = headline_sentiment("Apakah IHSG akan ambruk berdarah?")
+    sc_stmt, _ = headline_sentiment("IHSG ambruk berdarah.")
+    assert abs(sc_q) < abs(sc_stmt), "Question dampening did not reduce magnitude"
+
+    # 3. Bing URL unwrapping
+    raw_bing = "https://www.bing.com/news/apiclick.aspx?ref=FexRss&url=https%3A%2F%2Fkeuangan.kontan.co.id%2Fnews%2Fbmri-test"
+    assert _unwrap_news_url(raw_bing) == "https://keuangan.kontan.co.id/news/bmri-test"
+
+    # 4. Cross-media same-day deduplication
+    arts = [
+        {"headline": "BI Rate Tetap 5,75 Persen dan Rupiah Menguat Hari Ini", "body": "Isi panjang lengkap Bank Indonesia menahan suku bunga acuan." * 4, "source": "Kontan", "published_at_wib": "2026-12-14 10:00:00", "scope": "MACRO_IHSG"},
+        {"headline": "Bank Indonesia Pertahankan BI Rate 5,75 Persen, Rupiah Menguat", "body": "Ringkasan", "source": "Detik Finance", "published_at_wib": "2026-12-14 11:00:00", "scope": "MACRO_IHSG"},
+        {"headline": "Harga Batu Bara Melemah di Pasar Global", "body": "Kontrak batu bara turun tipis." * 4, "source": "CNBC Indonesia", "published_at_wib": "2026-12-14 12:00:00", "scope": "MACRO_IHSG"},
+    ]
+    dedup = deduplicate_cross_media_articles(arts)
+    assert len(dedup) == 2
+    bi_cluster = [a for a in dedup if "5,75" in a["headline"]][0]
+    assert bi_cluster["cluster_size"] == 2
+    assert "Detik Finance" in bi_cluster["also_covered_by"]
