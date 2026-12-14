@@ -191,20 +191,21 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
         last_date = df.index[-1].strftime("%Y-%m-%d")
         start_date_2y = df.index[0].strftime("%Y-%m-%d")
 
-        # Siapkan 60 hari terakhir untuk grafik mini di UI
-        tail_df = df.tail(60)
-        history_series = []
-        for idx, r in tail_df.iterrows():
-            history_series.append({
+        # Siapkan 250 hari (1 tahun) dan 60 hari (3 bulan) untuk grafik interaktif di UI
+        tail_1y = df.tail(250)
+        history_1y = []
+        for idx, r in tail_1y.iterrows():
+            history_1y.append({
                 "date": idx.strftime("%Y-%m-%d"),
                 "close": round(float(r["Close"]), 2),
                 "ma20": round(float(r["MA20"]), 2) if not pd.isna(r["MA20"]) else round(float(r["Close"]), 2),
                 "return_pct": round(float(r["Return"] * 100.0), 2),
                 "rsi14": round(float(r["RSI14"]), 1),
             })
+        history_series = history_1y[-60:]
 
-        high_60d = round(float(tail_df["Close"].max()), 2) if len(tail_df) else round(last_close, 2)
-        low_60d = round(float(tail_df["Close"].min()), 2) if len(tail_df) else round(last_close, 2)
+        high_60d = round(float(tail_1y.tail(60)["Close"].max()), 2) if len(tail_1y) else round(last_close, 2)
+        low_60d = round(float(tail_1y.tail(60)["Close"].min()), 2) if len(tail_1y) else round(last_close, 2)
         price_change = round(last_close - prev_close, 2)
 
         result = {
@@ -229,6 +230,7 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
             "rsi14": round(rsi14, 1),
             "volatility": round(vol20, 4),
             "history_60d": history_series,
+            "history_1y": history_1y,
         }
         _PRICE_CACHE[cache_key] = {"ts": now, "data": result}
         return result
@@ -257,6 +259,7 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
             "rsi14": 48.5,
             "volatility": 0.011,
             "history_60d": [],
+            "history_1y": [],
         }
 
 

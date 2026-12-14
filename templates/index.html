@@ -102,14 +102,17 @@
   <!-- MAIN CONTENT -->
   <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
-    <!-- Breadcrumb -->
-    <nav class="text-xs text-[#64748B] dark:text-[#94A3B8] flex items-center space-x-1.5">
-      <button onclick="loadStockPage('^JKSE')" class="hover:text-[#0F766E] transition">Beranda</button>
-      <span>/</span>
-      <span>Saham</span>
-      <span>/</span>
-      <span id="crumb-code" class="font-semibold text-[#0F172A] dark:text-white">BMRI</span>
-    </nav>
+    <!-- Breadcrumb & Watchlist Bar -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <nav class="text-xs text-[#64748B] dark:text-[#94A3B8] flex items-center space-x-1.5">
+        <button onclick="loadStockPage('^JKSE')" class="hover:text-[#0F766E] transition">Beranda</button>
+        <span>/</span>
+        <span>Saham</span>
+        <span>/</span>
+        <span id="crumb-code" class="font-semibold text-[#0F172A] dark:text-white">BMRI</span>
+      </nav>
+      <div id="u-watchlist-bar" class="hidden flex flex-wrap items-center gap-1.5 text-xs"></div>
+    </div>
 
     <!-- Loading Banner -->
     <div id="user-loading" class="hidden rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#22262E] p-8 text-center space-y-2.5">
@@ -149,9 +152,20 @@
           </div>
         </div>
 
-        <div class="text-left sm:text-right">
+        <div class="flex flex-col items-start sm:items-end gap-2">
           <div id="u-signal-pill" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#22262E] text-xs font-medium text-[#334155] dark:text-[#CBD5E1]">
             Memuat indikasi sistem...
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="toggleWatchlist()" id="btn-watchlist-toggle" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition">
+              &#9734; Pantau
+            </button>
+            <button onclick="openCompareModal()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition">
+              &#8644; Bandingkan
+            </button>
+            <button onclick="openCheckerModal()" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#0D625B] transition">
+              Cek Berita Sendiri
+            </button>
           </div>
         </div>
       </section>
@@ -167,25 +181,36 @@
               <span id="u-price-main" class="text-3xl font-bold tabular-nums text-[#0F172A] dark:text-white">-</span>
               <span id="u-price-diff" class="text-sm font-semibold tabular-nums">-</span>
             </div>
-            <p class="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
-              Pergerakan 60 hari bursa terakhir &bull; Data Yahoo Finance
+            <p id="u-range-sub" class="text-xs text-[#64748B] dark:text-[#94A3B8] mt-1">
+              Pergerakan 3 bulan terakhir (60 hari bursa) &bull; Data Yahoo Finance
             </p>
           </div>
 
-          <div class="flex items-center gap-6">
+          <div class="flex flex-wrap items-center gap-5">
+            <div class="flex items-center gap-1 bg-[#F1F5F9] dark:bg-[#1A1E26] p-1 rounded-lg text-[11px] font-semibold">
+              <button onclick="setChartRange('1M')" data-range="1M" class="u-range-btn px-2 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]">1B</button>
+              <button onclick="setChartRange('3M')" data-range="3M" class="u-range-btn px-2 py-0.5 rounded bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm">3B</button>
+              <button onclick="setChartRange('6M')" data-range="6M" class="u-range-btn px-2 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]">6B</button>
+              <button onclick="setChartRange('1Y')" data-range="1Y" class="u-range-btn px-2 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]">1T</button>
+            </div>
             <div>
-              <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Tertinggi 60H</div>
+              <div id="u-high-lbl" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Tertinggi 3B</div>
               <div id="u-price-high" class="text-sm font-bold tabular-nums text-[#0F172A] dark:text-white">-</div>
             </div>
             <div>
-              <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Terendah 60H</div>
+              <div id="u-low-lbl" class="text-[11px] text-[#64748B] dark:text-[#94A3B8]">Terendah 3B</div>
               <div id="u-price-low" class="text-sm font-bold tabular-nums text-[#0F172A] dark:text-white">-</div>
             </div>
           </div>
         </div>
 
-        <!-- Clean Sparkline Chart Container -->
-        <div id="u-chart-box" class="h-32 w-full rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] p-2 relative flex items-center justify-center">
+        <!-- Hover Tooltip Bar -->
+        <div class="flex items-center justify-between text-[11px] text-[#64748B] dark:text-[#94A3B8] min-h-[16px]">
+          <span id="u-chart-hover">Arahkan kursor atau sentuh grafik untuk melihat harga harian</span>
+        </div>
+
+        <!-- Interactive Sparkline Chart Container -->
+        <div id="u-chart-box" class="h-36 w-full rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] p-2 relative flex items-center justify-center">
           <span class="text-xs text-[#94A3B8]">Memuat grafik harga...</span>
         </div>
       </section>
@@ -314,20 +339,89 @@
     </div>
   </main>
 
-  <!-- CLEAN FOOTER WITH DISCREET RESEARCH LINK -->
+  <!-- CLEAN FOOTER WITH LIMITATIONS & RESEARCH LINK -->
   <footer class="border-t border-[#E5E7EB] dark:border-[#22262E] bg-white dark:bg-[#14171D] mt-10">
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
-      <div class="text-center sm:text-left">
-        <span class="font-semibold text-[#0F172A] dark:text-white">PantauSaham BEI</span> &bull;
-        Alat bantu baca sentimen berita &amp; harga. <strong>Bukan saran investasi pasti.</strong>
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-5 space-y-2">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#64748B] dark:text-[#94A3B8]">
+        <div class="text-center sm:text-left">
+          <span class="font-semibold text-[#0F172A] dark:text-white">PantauSaham BEI</span> &bull;
+          Alat bantu baca sentimen berita &amp; harga. <strong>Bukan saran investasi pasti.</strong>
+        </div>
+        <div class="flex items-center space-x-4">
+          <a href="/research" class="text-[#0F766E] dark:text-[#2DD4BF] hover:underline font-medium">
+            Mode Riset &amp; Metodologi (Akademik) &rarr;
+          </a>
+        </div>
       </div>
-      <div class="flex items-center space-x-4">
-        <a href="/research" class="text-[#0F766E] dark:text-[#2DD4BF] hover:underline font-medium">
-          Mode Riset &amp; Metodologi (Akademik) &rarr;
-        </a>
+      <div class="text-[11px] text-[#94A3B8] text-center sm:text-left">
+        <strong>Batasan Sistem:</strong> Analisis berita menggunakan kamus kata/klausa (belum memakai model bahasa penuh untuk memahami sarkasme atau hubungan subjek kompleks antar kalimat) serta tidak memverifikasi kebenaran faktual berita.
       </div>
     </div>
   </footer>
+
+  <!-- MODAL: CEK BERITA SENDIRI (MINI USER NEWS CHECKER) -->
+  <div id="modal-news-checker" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-xl rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#262B35] p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#22262E] pb-3">
+        <div>
+          <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Cek Berita Sendiri</h3>
+          <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">Tempel judul atau isi berita dari grup/portal untuk dicek sentimen &amp; indikasi clickbait-nya</p>
+        </div>
+        <button onclick="closeCheckerModal()" class="text-xs px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white">Tutup</button>
+      </div>
+
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Judul Berita <span class="text-[#DC2626]">*</span></label>
+          <input id="chk-headline" type="text" placeholder="Contoh: IHSG Kebakaran! Saham Perbankan Terjun Bebas di Awal Sesi"
+            class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3.5 py-2 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none">
+        </div>
+        <div>
+          <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Isi Berita (Opsional — sangat disarankan agar sistem cek keaslian isi)</label>
+          <textarea id="chk-body" rows="4" placeholder="Tempel 1-2 paragraf isi artikel di sini..."
+            class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3.5 py-2 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none"></textarea>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onclick="fillCheckerExample()" class="text-xs text-[#0F766E] dark:text-[#2DD4BF] hover:underline">Isi contoh berita clickbait</button>
+          <button type="button" onclick="runCustomNewsCheck()" id="btn-run-checker" class="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#0D625B]">Analisis Berita &rarr;</button>
+        </div>
+      </div>
+
+      <div id="chk-result" class="hidden rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: BANDINGKAN 2 SAHAM -->
+  <div id="modal-compare" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#262B35] p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#22262E] pb-3">
+        <div>
+          <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Bandingkan Kondisi 2 Saham</h3>
+          <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">Lihat harga, suasana berita, dan keyakinan sistem secara berdampingan</p>
+        </div>
+        <button onclick="closeCompareModal()" class="text-xs px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white">Tutup</button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="font-semibold text-[#334155] dark:text-[#CBD5E1]">Bandingkan <strong id="cmp-left-code">BMRI</strong> dengan:</span>
+        <select id="cmp-select-ticker" class="rounded-lg border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3 py-1.5 text-xs text-[#0F172A] dark:text-white">
+          <option value="BBCA.JK">BBCA · Bank Central Asia</option>
+          <option value="BBRI.JK">BBRI · Bank Rakyat Indonesia</option>
+          <option value="BBNI.JK">BBNI · Bank Negara Indonesia</option>
+          <option value="BMRI.JK">BMRI · Bank Mandiri</option>
+          <option value="ASII.JK">ASII · Astra International</option>
+          <option value="TLKM.JK">TLKM · Telkom Indonesia</option>
+          <option value="ADRO.JK">ADRO · Alamtri Resources</option>
+          <option value="ANTM.JK">ANTM · Aneka Tambang</option>
+        </select>
+        <button onclick="runStockComparison()" id="btn-run-compare" class="px-3.5 py-1.5 rounded-lg bg-[#0F766E] text-white font-semibold hover:bg-[#0D625B]">Bandingkan &rarr;</button>
+      </div>
+
+      <div id="cmp-result" class="text-xs text-[#64748B] dark:text-[#94A3B8]">
+        Pilih saham pembanding lalu klik "Bandingkan".
+      </div>
+    </div>
+  </div>
 
   <script src="/static/user_app.js"></script>
 </body>

@@ -589,12 +589,17 @@ def analyze_headline_detail(text: str) -> Dict[str, Any]:
 
 def extract_key_evidence_sentence(body: str, headline: str = "") -> str:
     """
-    Mengekstrak 1-2 kalimat paling padat fakta/sentimen dari isi berita (Body)
-    sebagai bukti kutipan akademik (Evidence Snippet) tanpa membajak seluruh artikel.
+    Mengekstrak 1 kalimat paling padat fakta/sentimen dari isi berita (Body)
+    tanpa terpotong di singkatan seperti 'Tbk.' atau 'PT.'.
     """
     if not body or not body.strip():
         return ""
-    sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', body.strip()) if len(s.strip()) > 25]
+    # Lindungi singkatan umum Indonesia sebelum memecah kalimat berdasarkan tanda baca akhir
+    safe = re.sub(r"\b(PT|Tbk|Persero|No|Rp|Dr|H|Ir|Prof|Mr|Mrs)\.", r"\1<DOT>", body.strip(), flags=re.IGNORECASE)
+    raw_sents = [s.replace("<DOT>", ".").strip() for s in re.split(r'(?<=[.!?])\s+|\n+', safe)]
+    sentences = [s for s in raw_sents if len(s) >= 45 and len(s.split()) >= 7]
+    if not sentences:
+        sentences = [s for s in raw_sents if len(s) > 25]
     if not sentences:
         return body.strip()[:240]
 
@@ -604,12 +609,15 @@ def extract_key_evidence_sentence(body: str, headline: str = "") -> str:
         toks = preprocess(s)
         toi_hits = sum(1 for w in toks if w in TOI2ASPECT)
         lex_hits = sum(abs(LEXICON.get(w, 0.0)) for w in toks)
-        has_numbers = 1.2 if re.search(r'\d+(?:[.,]\d+)?%|\brp\s*\d+|\b\d+\s*(?:triliun|miliar|bps|poin|persen)\b', s.lower()) else 1.0
+        has_numbers = 1.25 if re.search(r'\d+(?:[.,]\d+)?%|\brp\s*\d+|\b\d+\s*(?:triliun|miliar|bps|poin|persen)\b', s.lower()) else 1.0
         weight = (toi_hits * 0.8 + lex_hits) * has_numbers
         if weight > best_weight:
             best_weight = weight
             best_sent = s
-    return best_sent[:280]
+    if len(best_sent) <= 220:
+        return best_sent
+    cut = best_sent[:220].rsplit(" ", 1)[0].rstrip(",;:")
+    return cut + "..."
 
 
 def analyze_article_headline_vs_body(

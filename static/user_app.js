@@ -5,6 +5,26 @@ let _currentTicker = "BMRI.JK";
 let _currentData = null;
 let _newsFilter = "ALL";
 let _showAllNews = false;
+let _chartRange = "3M";
+let _activePts = [];
+
+function _loadJsonStore(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
+
+function _saveJsonStore(key, val) {
+  try {
+    localStorage.setItem(key, JSON.stringify(val));
+  } catch (e) {}
+}
+
+let _watchlist = _loadJsonStore("ps_watchlist", ["BMRI.JK", "BBCA.JK"]);
+let _articleFeedback = _loadJsonStore("ps_art_feedback", {});
 
 function escapeHtml(str) {
   return String(str || "")
@@ -279,6 +299,8 @@ function renderStockPage(data) {
 
   document.getElementById("u-price-high").textContent = fmtPrice(s.high_60d || s.last_close, s.ticker);
   document.getElementById("u-price-low").textContent = fmtPrice(s.low_60d || s.last_close, s.ticker);
+  syncWatchlistButton();
+  renderWatchlistBar();
   renderCleanSparkline(s);
 
   // 4 Plain KPI Cards
@@ -348,10 +370,44 @@ function renderStockPage(data) {
   renderPopularGrid();
 }
 
+function _getSeriesForRange(stockInfo, rangeKey) {
+  const full = (stockInfo.history_1y && stockInfo.history_1y.length) ? stockInfo.history_1y : (stockInfo.history_60d || []);
+  const counts = { "1M": 22, "3M": 60, "6M": 125, "1Y": 250 };
+  const n = counts[rangeKey] || 60;
+  return full.slice(-n);
+}
+
+function setChartRange(rangeKey) {
+  _chartRange = rangeKey || "3M";
+  document.querySelectorAll(".u-range-btn").forEach((b) => {
+    const active = b.getAttribute("data-range") === _chartRange;
+    b.className = active
+      ? "u-range-btn px-2 py-0.5 rounded bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm"
+      : "u-range-btn px-2 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]";
+  });
+  const labels = {
+    "1M": ["1B", "1 bulan terakhir (~22 hari bursa)"],
+    "3M": ["3B", "3 bulan terakhir (60 hari bursa)"],
+    "6M": ["6B", "6 bulan terakhir (~125 hari bursa)"],
+    "1Y": ["1T", "1 tahun terakhir (~250 hari bursa)"],
+  };
+  const [shortLbl, desc] = labels[_chartRange] || labels["3M"];
+  const sub = document.getElementById("u-range-sub");
+  const hl = document.getElementById("u-high-lbl");
+  const ll = document.getElementById("u-low-lbl");
+  if (sub) sub.textContent = `Pergerakan ${desc} • Data Yahoo Finance`;
+  if (hl) hl.textContent = `Tertinggi ${shortLbl}`;
+  if (ll) ll.textContent = `Terendah ${shortLbl}`;
+
+  if (_currentData && _currentData.stock_info) {
+    renderCleanSparkline(_currentData.stock_info);
+  }
+}
+
 function renderCleanSparkline(stockInfo) {
   const container = document.getElementById("u-chart-box");
   if (!container) return;
-  const series = stockInfo.history_60d || [];
+  const series = _getSeriesForRange(stockInfo, _chartRange);
   if (!series.length) {
     container.innerHTML = `<span class="text-xs text-[#94A3B8]">Grafik harga belum tersedia.</span>`;
     return;
@@ -360,11 +416,16 @@ function renderCleanSparkline(stockInfo) {
   const closes = series.map((d) => Number(d.close));
   const minVal = Math.min(...closes);
   const maxVal = Math.max(...closes);
+  const hiEl = document.getElementById("u-price-high");
+  const loEl = document.getElementById("u-price-low");
+  if (hiEl) hiEl.textContent = fmtPrice(maxVal, stockInfo.ticker);
+  if (loEl) loEl.textContent = fmtPrice(minVal, stockInfo.ticker);
+
   const span = maxVal - minVal || 1;
   const w = 720;
-  const h = 110;
+  const h = 120;
   const padX = 8;
-  const padY = 10;
+  const padY = 12;
 
   const isUp = closes[closes.length - 1] >= closes[0];
   const stroke = isUp ? "#16A34A" : "#DC2626";
@@ -375,6 +436,7 @@ function renderCleanSparkline(stockInfo) {
     const y = h - padY - ((Number(d.close) - minVal) / span) * (h - padY * 2);
     return { x, y, d };
   });
+  _activePts = pts;
 
   const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   const areaPath = `${linePath} L${pts[pts.length - 1].x.toFixed(1)},${h - 2} L${pts[0].x.toFixed(1)},${h - 2} Z`;
@@ -383,8 +445,8 @@ function renderCleanSparkline(stockInfo) {
   const lastDate = series[series.length - 1].date;
 
   container.innerHTML = `
-    <div class="w-full h-full flex flex-col justify-between">
-      <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="w-full h-24 overflow-visible">
+    <div class="w-full h-full flex flex-col justify-between select-none">
+      <svg id="u-spark-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" class="w-full h-28 overflow-visible cursor-crosshair">
         <defs>
           <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="${fillGrad}" />
@@ -393,6 +455,8 @@ function renderCleanSparkline(stockInfo) {
         </defs>
         <path d="${areaPath}" fill="url(#sparkFill)" />
         <path d="${linePath}" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+        <line id="u-crosshair-line" x1="0" y1="0" x2="0" y2="${h}" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3,3" class="hidden" />
+        <circle id="u-crosshair-dot" cx="0" cy="0" r="4" fill="${stroke}" stroke="#FFFFFF" stroke-width="1.5" class="hidden" />
       </svg>
       <div class="flex justify-between text-[10px] text-[#94A3B8] font-mono px-1">
         <span>${escapeHtml(firstDate)}</span>
@@ -400,6 +464,105 @@ function renderCleanSparkline(stockInfo) {
       </div>
     </div>
   `;
+
+  const svg = document.getElementById("u-spark-svg");
+  if (svg) {
+    svg.addEventListener("mousemove", (ev) => handleChartHover(ev.clientX, stockInfo.ticker));
+    svg.addEventListener("touchmove", (ev) => {
+      if (ev.touches && ev.touches[0]) handleChartHover(ev.touches[0].clientX, stockInfo.ticker);
+    }, { passive: true });
+    svg.addEventListener("mouseleave", resetChartHover);
+  }
+}
+
+function handleChartHover(clientX, ticker) {
+  const svg = document.getElementById("u-spark-svg");
+  const line = document.getElementById("u-crosshair-line");
+  const dot = document.getElementById("u-crosshair-dot");
+  const infoEl = document.getElementById("u-chart-hover");
+  if (!svg || !_activePts.length || !line || !dot || !infoEl) return;
+
+  const rect = svg.getBoundingClientRect();
+  const rel = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  const idx = Math.min(_activePts.length - 1, Math.round(rel * (_activePts.length - 1)));
+  const pt = _activePts[idx];
+
+  line.setAttribute("x1", pt.x.toFixed(1));
+  line.setAttribute("x2", pt.x.toFixed(1));
+  line.classList.remove("hidden");
+  dot.setAttribute("cx", pt.x.toFixed(1));
+  dot.setAttribute("cy", pt.y.toFixed(1));
+  dot.classList.remove("hidden");
+
+  const ret = Number(pt.d.return_pct || 0);
+  const retStr = (ret >= 0 ? "+" : "") + ret.toFixed(2).replace(".", ",") + "%";
+  const retCls = ret >= 0 ? "text-[#16A34A]" : "text-[#DC2626]";
+  infoEl.innerHTML = `<span class="font-mono font-semibold text-[#0F172A] dark:text-white">${escapeHtml(pt.d.date)}</span> &bull; Harga: <strong class="font-mono text-[#0F172A] dark:text-white">${fmtPrice(pt.d.close, ticker)}</strong> &bull; Harian: <strong class="font-mono ${retCls}">${retStr}</strong>`;
+}
+
+function resetChartHover() {
+  const line = document.getElementById("u-crosshair-line");
+  const dot = document.getElementById("u-crosshair-dot");
+  const infoEl = document.getElementById("u-chart-hover");
+  if (line) line.classList.add("hidden");
+  if (dot) dot.classList.add("hidden");
+  if (infoEl) infoEl.textContent = "Arahkan kursor atau sentuh grafik untuk melihat harga harian";
+}
+
+/* ==================== WATCHLIST PRIBADI ==================== */
+function syncWatchlistButton() {
+  const btn = document.getElementById("btn-watchlist-toggle");
+  if (!btn) return;
+  const saved = _watchlist.includes(_currentTicker);
+  btn.innerHTML = saved ? "&#9733; Dipantau" : "&#9734; Pantau";
+  btn.className = saved
+    ? "px-2.5 py-1 rounded-lg bg-[#FEF3C7] dark:bg-[rgba(217,119,6,0.2)] border border-[#FDE68A] dark:border-[#92400E] text-xs font-semibold text-[#92400E] dark:text-[#FCD34D] transition"
+    : "px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition";
+}
+
+function toggleWatchlist() {
+  const idx = _watchlist.indexOf(_currentTicker);
+  if (idx >= 0) {
+    _watchlist.splice(idx, 1);
+  } else {
+    _watchlist.unshift(_currentTicker);
+    if (_watchlist.length > 8) _watchlist = _watchlist.slice(0, 8);
+  }
+  _saveJsonStore("ps_watchlist", _watchlist);
+  syncWatchlistButton();
+  renderWatchlistBar();
+}
+
+function removeWatchlistTicker(tk, ev) {
+  if (ev) ev.stopPropagation();
+  _watchlist = _watchlist.filter((x) => x !== tk);
+  _saveJsonStore("ps_watchlist", _watchlist);
+  syncWatchlistButton();
+  renderWatchlistBar();
+}
+
+function renderWatchlistBar() {
+  const bar = document.getElementById("u-watchlist-bar");
+  if (!bar) return;
+  if (!_watchlist.length) {
+    bar.classList.add("hidden");
+    return;
+  }
+  bar.classList.remove("hidden");
+  bar.innerHTML = `<span class="text-[11px] text-[#64748B] mr-0.5">Pantauan:</span>` + _watchlist.map((tk) => {
+    const code = tk === "^JKSE" ? "IHSG" : tk.replace(".JK", "");
+    const active = tk === _currentTicker;
+    return `
+      <span onclick="loadStockPage('${escapeHtml(tk)}')" class="cursor-pointer inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-medium transition ${
+        active
+          ? "bg-[#0F766E] text-white border-[#0F766E]"
+          : "bg-white dark:bg-[#14171D] text-[#334155] dark:text-[#CBD5E1] border-[#E2E8F0] dark:border-[#2A2F3A] hover:border-[#0F766E]"
+      }">
+        <span>&#9733; ${escapeHtml(code)}</span>
+        <button type="button" onclick="removeWatchlistTicker('${escapeHtml(tk)}', event)" class="opacity-70 hover:opacity-100 ml-0.5" title="Hapus dari pantauan">&times;</button>
+      </span>
+    `;
+  }).join("");
 }
 
 function toggleTechDetails() {
@@ -505,6 +668,16 @@ function renderNewsList() {
       }).join(" ");
     const triggersHtml = trigTokens ? `<div class="flex flex-wrap items-center gap-1 pt-0.5"><span class="text-[10px] text-[#64748B] mr-0.5">Kata kunci:</span>${trigTokens}</div>` : "";
 
+    const fbKey = `${_currentTicker}|${(a.headline || "").slice(0, 50)}`;
+    const fbVal = _articleFeedback[fbKey] || "";
+    const fbHtml = `
+      <span class="inline-flex items-center gap-1.5">
+        <span class="text-[10px] text-[#94A3B8] hidden sm:inline">Penilaian tepat?</span>
+        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'up')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'up' ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:border-[#16A34A]'}">&#128077;</button>
+        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'down')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'down' ? 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:border-[#DC2626]'}">&#128078;</button>
+      </span>
+    `;
+
     const linkHtml = a.url
       ? `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-[#0F766E] dark:text-[#2DD4BF] hover:underline">Baca Sumber &rarr;</a>`
       : `<span class="text-[11px] text-[#94A3B8]">Ringkasan RSS</span>`;
@@ -540,9 +713,12 @@ function renderNewsList() {
           ${triggersHtml}
         </div>
 
-        <div class="flex items-center justify-between pt-0.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
           <span>${escapeHtml(a.source || "Media Finansial")}${alsoOthers.length ? ` (+${alsoOthers.length} media: ${escapeHtml(alsoOthers.slice(0, 2).join(", "))})` : ""} &bull; ${escapeHtml(a.published_at || "Terbaru")}</span>
-          ${linkHtml}
+          <div class="flex items-center gap-3">
+            ${fbHtml}
+            ${linkHtml}
+          </div>
         </div>
       </article>
     `;
@@ -595,6 +771,151 @@ function renderPopularGrid() {
       </button>
     `;
   }).join("");
+}
+
+/* ==================== FEEDBACK, CEK BERITA & COMPARE MODALS ==================== */
+function rateArticleFeedback(key, val) {
+  _articleFeedback[key] = (_articleFeedback[key] === val) ? "" : val;
+  _saveJsonStore("ps_art_feedback", _articleFeedback);
+  renderNewsList();
+}
+
+function openCheckerModal() {
+  const m = document.getElementById("modal-news-checker");
+  if (m) m.classList.remove("hidden");
+}
+
+function closeCheckerModal() {
+  const m = document.getElementById("modal-news-checker");
+  if (m) m.classList.add("hidden");
+}
+
+function fillCheckerExample() {
+  document.getElementById("chk-headline").value = "IHSG Kebakaran dan Ambruk Terjun Bebas di Awal Perdagangan!";
+  document.getElementById("chk-body").value = "Meski judul terdengar panik, koreksi pasar sangat tipis dan wajar. Investor asing justru mencatat beli bersih pada saham perbankan berfundamental kuat dengan pertumbuhan laba solid.";
+}
+
+async function runCustomNewsCheck() {
+  const h = (document.getElementById("chk-headline").value || "").trim();
+  const b = (document.getElementById("chk-body").value || "").trim();
+  const out = document.getElementById("chk-result");
+  const btn = document.getElementById("btn-run-checker");
+  if (!h) {
+    out.classList.remove("hidden");
+    out.innerHTML = `<span class="text-[#DC2626] font-medium">Silakan isi judul berita terlebih dahulu.</span>`;
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "Menganalisis...";
+  try {
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        articles: [{ headline: h, body: b, source: "Input Pengguna", scope: "TICKER_SPECIFIC" }],
+        ticker: _currentTicker,
+      }),
+    });
+    if (!res.ok) throw new Error("Gagal menganalisis berita");
+    const data = await res.json();
+    const art = (data.articles_analysis || [])[0];
+    if (!art) throw new Error("Hasil tidak tersedia");
+    const bucket = art.sentiment_bucket || "NEUTRAL";
+    const sentLbl = bucket === "POSITIVE" ? "Positif" : bucket === "NEGATIVE" ? "Negatif" : "Netral";
+    const sentCls = bucket === "POSITIVE" ? "text-[#16A34A]" : bucket === "NEGATIVE" ? "text-[#DC2626]" : "text-[#64748B]";
+    const trig = (art.headline_tokens || [])
+      .filter((t) => Math.abs(Number(t.adjusted_score || 0)) >= 0.25)
+      .slice(0, 4)
+      .map((t) => `${escapeHtml(t.token)} (${Number(t.adjusted_score) > 0 ? "+" : "-"})`)
+      .join(", ");
+
+    out.classList.remove("hidden");
+    out.innerHTML = `
+      <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-bold text-sm ${sentCls}">${sentLbl}</span>
+          <span class="px-2 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-semibold">${escapeHtml(art.news_kind_label || "Fakta / Kejadian")}</span>
+          ${art.is_clickbait_filtered ? `<span class="px-2 py-0.5 rounded bg-[#FCE7F3] text-[#9D174D] text-[10px] font-semibold">Judul Lebay · Fokus ke Isi</span>` : `<span class="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">Judul Sesuai Isi</span>`}
+        </div>
+        <span class="font-mono font-bold text-sm ${sentCls}">${Number(art.impact_score_10 || 5).toFixed(1)} / 10</span>
+      </div>
+      <p class="text-[#334155] dark:text-[#CBD5E1] leading-relaxed">${escapeHtml(art.impact_summary || "-")}</p>
+      ${trig ? `<div class="text-[11px] text-[#64748B]">Kata kunci pemicu di judul: <strong>${trig}</strong></div>` : ""}
+    `;
+  } catch (e) {
+    out.classList.remove("hidden");
+    out.innerHTML = `<span class="text-[#DC2626]">Gagal memproses berita. Silakan coba lagi.</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Analisis Berita →";
+  }
+}
+
+function openCompareModal() {
+  const m = document.getElementById("modal-compare");
+  const code = _currentTicker === "^JKSE" ? "IHSG" : _currentTicker.replace(".JK", "");
+  document.getElementById("cmp-left-code").textContent = code;
+  const sel = document.getElementById("cmp-select-ticker");
+  if (sel && sel.value === _currentTicker) {
+    sel.value = _currentTicker === "BBCA.JK" ? "BMRI.JK" : "BBCA.JK";
+  }
+  if (m) m.classList.remove("hidden");
+}
+
+function closeCompareModal() {
+  const m = document.getElementById("modal-compare");
+  if (m) m.classList.add("hidden");
+}
+
+async function runStockComparison() {
+  if (!_currentData) return;
+  const other = document.getElementById("cmp-select-ticker").value;
+  const box = document.getElementById("cmp-result");
+  const btn = document.getElementById("btn-run-compare");
+  btn.disabled = true;
+  btn.textContent = "Memuat...";
+  box.innerHTML = `<span class="text-[#64748B]">Mengambil data saham pembanding...</span>`;
+  try {
+    const res = await fetch("/api/live-stock-analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticker: other, max_articles: 10 }),
+    });
+    if (!res.ok) throw new Error("Gagal mengambil pembanding");
+    const d2 = await res.json();
+    const d1 = _currentData;
+
+    const colHtml = (d) => {
+      const s = d.stock_info || {};
+      const u = d.user_summary || {};
+      const c = u.counts || {};
+      const ret = Number(s.daily_return_pct || 0);
+      const retCls = ret >= 0 ? "text-[#16A34A]" : "text-[#DC2626]";
+      return `
+        <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <strong class="text-sm text-[#0F172A] dark:text-white">${escapeHtml(s.code)}</strong>
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A]">${escapeHtml(u.overall_badge || "-")}</span>
+          </div>
+          <div class="text-base font-bold tabular-nums text-[#0F172A] dark:text-white">
+            ${fmtPrice(s.last_close, s.ticker)} <span class="text-xs ${retCls}">(${ret >= 0 ? "+" : ""}${ret.toFixed(2)}%)</span>
+          </div>
+          <div class="space-y-1 text-[11px] text-[#475569] dark:text-[#CBD5E1] pt-1 border-t border-[#E2E8F0] dark:border-[#262B35]">
+            <div class="flex justify-between"><span>Suasana Berita</span><strong>${escapeHtml(u.mood_label || "-")}</strong></div>
+            <div class="flex justify-between"><span>Keyakinan Sistem</span><strong>${Number(u.confidence_pct || 0)}% (${escapeHtml(d.decision)})</strong></div>
+            <div class="flex justify-between"><span>Fakta / Opini</span><strong>${c.factual || 0} Fakta · ${c.opinion || 0} Opini</strong></div>
+            <div class="flex justify-between"><span>Judul Disaring</span><strong>${c.clickbait_filtered || 0} berita</strong></div>
+          </div>
+        </div>
+      `;
+    };
+    box.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">${colHtml(d1)}${colHtml(d2)}</div>`;
+  } catch (e) {
+    box.innerHTML = `<span class="text-[#DC2626]">Gagal memuat data saham pembanding.</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Bandingkan →";
+  }
 }
 
 /* ==================== BOOT ==================== */
