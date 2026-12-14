@@ -537,10 +537,13 @@ function syncWatchlistButton() {
   const btn = document.getElementById("btn-watchlist-toggle");
   if (!btn) return;
   const saved = _watchlist.includes(_currentTicker);
-  btn.innerHTML = saved ? "&#9733; Dipantau" : "&#9734; Pantau";
+  const starSvg = saved
+    ? `<svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`
+    : `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>`;
+  btn.innerHTML = `${starSvg}<span>${saved ? "Dipantau" : "Pantau"}</span>`;
   btn.className = saved
-    ? "px-2.5 py-1 rounded-lg bg-[#FEF3C7] dark:bg-[rgba(217,119,6,0.2)] border border-[#FDE68A] dark:border-[#92400E] text-xs font-semibold text-[#92400E] dark:text-[#FCD34D] transition"
-    : "px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition";
+    ? "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FEF3C7] dark:bg-[rgba(217,119,6,0.2)] border border-[#FDE68A] dark:border-[#92400E] text-xs font-semibold text-[#92400E] dark:text-[#FCD34D] transition"
+    : "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition";
 }
 
 function toggleWatchlist() {
@@ -581,7 +584,7 @@ function renderWatchlistBar() {
           ? "bg-[#059669] text-white dark:bg-[#10B981] dark:text-black border-[#059669]"
           : "bg-white dark:bg-[#0D0D0D] text-[#334155] dark:text-[#D4D4D4] border-[#E2E8F0] dark:border-[#2A2A2A] hover:border-[#059669]"
       }">
-        <span>&#9733; ${escapeHtml(code)}</span>
+        <span class="inline-flex items-center gap-1"><svg class="w-3 h-3 shrink-0" fill="currentColor" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>${escapeHtml(code)}</span>
         <button type="button" onclick="removeWatchlistTicker('${escapeHtml(tk)}', event)" class="opacity-70 hover:opacity-100 ml-0.5" title="Hapus dari pantauan">&times;</button>
       </span>
     `;
@@ -693,11 +696,13 @@ function renderNewsList() {
 
     const fbKey = `${_currentTicker}|${(a.headline || "").slice(0, 50)}`;
     const fbVal = _articleFeedback[fbKey] || "";
+    const thumbUpSvg = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v12"></path><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z"></path></svg>`;
+    const thumbDownSvg = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 14V2"></path><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22h0a3.13 3.13 0 0 1-3-3.88Z"></path></svg>`;
     const fbHtml = `
       <span class="inline-flex items-center gap-1.5">
         <span class="text-[10px] text-[#94A3B8] hidden sm:inline">Penilaian tepat?</span>
-        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'up')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'up' ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#166534] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] hover:border-[#16A34A]'}">&#128077;</button>
-        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'down')" class="px-1.5 py-0.5 rounded border text-[10px] ${fbVal === 'down' ? 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B] font-semibold' : 'border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] hover:border-[#DC2626]'}">&#128078;</button>
+        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'up')" title="Penilaian tepat" aria-label="Penilaian tepat" class="inline-flex items-center justify-center p-1 rounded border transition ${fbVal === 'up' ? 'bg-[#DCFCE7] dark:bg-[#10B981]/20 border-[#86EFAC] dark:border-[#10B981]/50 text-[#166534] dark:text-[#6EE7B7]' : 'bg-transparent border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] dark:text-[#999999] hover:border-[#10B981] hover:text-[#10B981]'}">${thumbUpSvg}</button>
+        <button type="button" onclick="rateArticleFeedback('${escapeHtml(fbKey)}', 'down')" title="Penilaian kurang tepat" aria-label="Penilaian kurang tepat" class="inline-flex items-center justify-center p-1 rounded border transition ${fbVal === 'down' ? 'bg-[#FEE2E2] dark:bg-[#F43F5E]/20 border-[#FECACA] dark:border-[#F43F5E]/50 text-[#991B1B] dark:text-[#FDA4AF]' : 'bg-transparent border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] dark:text-[#999999] hover:border-[#F43F5E] hover:text-[#F43F5E]'}">${thumbDownSvg}</button>
       </span>
     `;
 
@@ -1037,7 +1042,7 @@ async function loadRadar(sourceKey) {
   const grid = document.getElementById("radar-grid");
   const loading = document.getElementById("radar-loading");
   if (_radarSource === "WATCHLIST" && !_watchlist.length) {
-    if (grid) grid.innerHTML = `<div class="col-span-full text-center py-8 text-[#64748B]">Watchlist Anda masih kosong. Klik tombol <strong>☆ Pantau</strong> pada saham favorit terlebih dahulu.</div>`;
+    if (grid) grid.innerHTML = `<div class="col-span-full text-center py-8 text-[#64748B]">Watchlist Anda masih kosong. Klik tombol <strong>Pantau</strong> pada saham favorit terlebih dahulu.</div>`;
     return;
   }
 
@@ -1162,8 +1167,8 @@ async function loadTrackRecord() {
         ? "bg-[#DCFCE7] text-[#166534] dark:bg-[rgba(22,163,74,0.2)] dark:text-[#86EFAC]"
         : "bg-[#FEE2E2] text-[#991B1B] dark:bg-[rgba(220,38,38,0.2)] dark:text-[#FCA5A5]";
       const okBadge = r.correct_full
-        ? `<span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">&#10003; Tepat</span>`
-        : `<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-[#1F1F1F] text-[#64748B] text-[10px] font-semibold">&times; Meleset</span>`;
+        ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] dark:bg-[#10B981]/20 text-[#166534] dark:text-[#6EE7B7] text-[10px] font-semibold"><svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>Tepat</span>`
+        : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-[#1F1F1F] text-[#64748B] dark:text-[#999999] text-[10px] font-semibold"><svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>Meleset</span>`;
       const livePill = r.source_split === "live_rolling"
         ? `<span class="px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[9px] font-bold uppercase">Live</span>`
         : "";
@@ -1215,7 +1220,7 @@ async function triggerLiveDatasetSync() {
           _syncPollTimer = null;
           if (btn) {
             btn.disabled = false;
-            btn.innerHTML = "&#8635; Perbarui s/d Hari Ini";
+            btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg><span>Perbarui s/d Hari Ini</span>`;
           }
           loadTrackRecord();
         }
@@ -1225,7 +1230,7 @@ async function triggerLiveDatasetSync() {
     if (banner) banner.textContent = "Gagal memulai sinkronisasi.";
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = "&#8635; Perbarui s/d Hari Ini";
+      btn.innerHTML = `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg><span>Perbarui s/d Hari Ini</span>`;
     }
   }
 }

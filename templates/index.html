@@ -162,14 +162,17 @@
             Memuat indikasi sistem...
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
-            <button onclick="toggleWatchlist()" id="btn-watchlist-toggle" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition">
-              &#9734; Pantau
+            <button onclick="toggleWatchlist()" id="btn-watchlist-toggle" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+              <span>Pantau</span>
             </button>
-            <button onclick="openRadarModal()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition">
-              &#9889; Radar Pasar
+            <button onclick="openRadarModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"></path><path d="M12 12m-4.5 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0"></path><path d="M12 12l4.5 -4.5"></path><circle cx="12" cy="12" r="1" fill="currentColor"></circle></svg>
+              <span>Radar Pasar</span>
             </button>
-            <button onclick="openCompareModal()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition">
-              &#8644; Bandingkan
+            <button onclick="openCompareModal()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D0D0D] border border-[#E2E8F0] dark:border-[#2A2A2A] text-xs font-medium text-[#334155] dark:text-[#D4D4D4] hover:border-[#059669] transition">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3l4 4l-4 4"></path><path d="M20 7H4"></path><path d="M8 21l-4-4l4-4"></path><path d="M4 17h16"></path></svg>
+              <span>Bandingkan</span>
             </button>
             <button onclick="openCheckerModal()" class="px-2.5 py-1 rounded-lg bg-[#059669] text-white dark:bg-[#10B981] dark:text-black text-xs font-semibold hover:bg-[#047857] dark:hover:bg-[#34D399] transition">
               Cek Berita / Link
@@ -350,8 +353,9 @@
               <button type="button" onclick="setTrackRecordScope('CURRENT')" id="tr-scope-current" class="px-2.5 py-0.5 rounded bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm">Saham Ini</button>
               <button type="button" onclick="setTrackRecordScope('ALL')" id="tr-scope-all" class="px-2.5 py-0.5 rounded text-[#64748B] dark:text-[#999999]">Semua LQ45</button>
             </div>
-            <button type="button" onclick="triggerLiveDatasetSync()" id="btn-sync-latest" class="px-3 py-1.5 rounded-lg bg-[#059669] text-white dark:bg-[#10B981] dark:text-black text-[11px] font-semibold hover:bg-[#047857] dark:hover:bg-[#34D399] transition">
-              &#8635; Perbarui s/d Hari Ini
+            <button type="button" onclick="triggerLiveDatasetSync()" id="btn-sync-latest" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#059669] text-white dark:bg-[#10B981] dark:text-black text-[11px] font-semibold hover:bg-[#047857] dark:hover:bg-[#34D399] transition">
+              <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+              <span>Perbarui s/d Hari Ini</span>
             </button>
           </div>
         </div>
@@ -423,11 +427,13 @@
 
       <!-- Mode Input: Link URL vs Teks Manual -->
       <div class="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-[#171717] p-1 rounded-xl text-xs font-semibold">
-        <button type="button" onclick="setCheckerInputMode('url')" id="chk-tab-url" class="flex-1 py-1.5 rounded-lg bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm transition">
-          &#128279; Tempel Link Berita (URL)
+        <button type="button" onclick="setCheckerInputMode('url')" id="chk-tab-url" class="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm transition">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+          <span>Tempel Link Berita (URL)</span>
         </button>
-        <button type="button" onclick="setCheckerInputMode('text')" id="chk-tab-text" class="flex-1 py-1.5 rounded-lg text-[#64748B] dark:text-[#999999] transition">
-          &#128221; Tempel Teks Manual
+        <button type="button" onclick="setCheckerInputMode('text')" id="chk-tab-text" class="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg text-[#64748B] dark:text-[#999999] transition">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          <span>Tempel Teks Manual</span>
         </button>
       </div>
 
@@ -523,7 +529,10 @@
     <div class="w-full max-w-4xl rounded-2xl bg-white dark:bg-[#0D0D0D] border border-[#E5E7EB] dark:border-[#242424] p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#1C1C1C] pb-3">
         <div>
-          <h3 class="text-base font-bold text-[#0F172A] dark:text-white">&#9889; Radar Pasar Hari Ini</h3>
+          <h3 class="text-base font-bold text-[#0F172A] dark:text-white inline-flex items-center gap-2">
+            <svg class="w-4 h-4 text-[#059669] dark:text-[#34D399] shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"></path><path d="M12 12m-4.5 0a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0"></path><path d="M12 12l4.5 -4.5"></path><circle cx="12" cy="12" r="1" fill="currentColor"></circle></svg>
+            <span>Radar Pasar Hari Ini</span>
+          </h3>
           <p class="text-xs text-[#64748B] dark:text-[#999999]">Pantau kondisi harga, sentimen berita, dan peringatan clickbait banyak saham sekaligus dalam 1 layar</p>
         </div>
         <button onclick="closeRadarModal()" class="text-xs px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#2A2A2A] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white">Tutup</button>
