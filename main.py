@@ -30,9 +30,11 @@ from expert_system import (
     ASPECTS,
     ASPECT_LABELS_ID,
     FEATURED_TICKERS,
+    EXTRA_TICKERS_INFO,
     normalize_indo_ticker,
     fetch_stock_indicators,
     fetch_live_news_for_ticker,
+    fetch_market_pulse,
 )
 
 app = FastAPI(
@@ -87,18 +89,189 @@ async def home(request: Request):
         request=request,
         name="index.html",
         context={
-            "title": "Sistem Pakar Saham Indonesia (IHSG & LQ45)",
+            "title": "Pantau Saham & Sentimen Berita BEI",
             "rules_count": len(RULES),
             "lexicon_count": len(LEXICON),
         },
     )
 
 
+@app.get("/research", response_class=HTMLResponse)
+async def research_mode(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="research.html",
+        context={
+            "title": "Mode Riset & Akademik · Sistem Pakar Saham Indonesia",
+            "rules_count": len(RULES),
+            "lexicon_count": len(LEXICON),
+        },
+    )
+
+
+@app.get("/api/market-pulse")
+async def get_market_pulse():
+    return fetch_market_pulse()
+
+
 @app.get("/api/tickers")
 async def get_tickers():
+    featured = list(FEATURED_TICKERS.values())
+    extra = [
+        {
+            "ticker": tk,
+            "code": tk.replace(".JK", ""),
+            "name": name,
+            "sector": "Emiten Bursa Efek Indonesia (IDX)",
+        }
+        for tk, name in EXTRA_TICKERS_INFO.items()
+    ]
     return {
-        "featured": list(FEATURED_TICKERS.values()),
-        "default": "^JKSE",
+        "featured": featured,
+        "all_searchable": featured + extra,
+        "default": "BMRI.JK",
+    }
+
+
+def _build_user_summary(
+    stock_info: Dict[str, Any],
+    decision: str,
+    cf: Dict[str, float],
+    raw_facts: Dict[str, Any],
+    linguistic_facts: Dict[str, str],
+    fired: List[Dict[str, Any]],
+    trace: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Menyusun ringkasan berbahasa manusia awam (tanpa jargon teknis pakar)."""
+    articles = raw_facts.get("articles_analysis", [])
+    n_tot = len(articles)
+    pos_n = sum(1 for a in articles if a.get("sentiment_bucket") == "POSITIVE")
+    neg_n = sum(1 for a in articles if a.get("sentiment_bucket") == "NEGATIVE")
+    neu_n = n_tot - pos_n - neg_n
+    factual_n = sum(1 for a in articles if a.get("news_kind") != "SPECULATIVE_OPINION")
+    opinion_n = n_tot - factual_n
+    cb_n = sum(1 for a in articles if a.get("is_clickbait_filtered"))
+    high_imp_n = sum(1 for a in articles if a.get("impact_score_10", 0) >= 6.0)
+
+    max_cf = max(cf.get("BUY", 0.0), cf.get("SELL", 0.0))
+    margin_cf = abs(cf.get("BUY", 0.0) - cf.get("SELL", 0.0))
+    conf_pct = int(round(max_cf * 100))
+    used_fallback = bool(trace.get("used_tie_breaker")) or len(fired) == 0
+
+    if n_tot == 0 or used_fallback or margin_cf < 0.08:
+        overall_badge = "Campuran / Hati-Hati"
+        badge_tone = "neutral"
+    elif decision == "BUY":
+        overall_badge = "Cenderung Positif"
+        badge_tone = "positive"
+    else:
+        overall_badge = "Waspada Tekanan"
+        badge_tone = "negative"
+
+    signal_label = "Potensi Menguat (BUY)" if decision == "BUY" else "Waspada Turun (SELL)"
+    conf_tier = (
+        "Tinggi" if conf_pct >= 68
+        else "Sedang" if conf_pct >= 45
+        else "Lemah (Berita Minim / Berimbang)"
+    )
+
+    if n_tot == 0:
+        mood_label = "Belum Ada Berita"
+        mood_sub = "Keputusan sementara hanya membaca grafik harga"
+    elif pos_n > neg_n and pos_n >= max(2, int(n_tot * 0.4)):
+        mood_label = "Mayoritas Positif"
+        mood_sub = f"{pos_n} dari {n_tot} berita bernada positif"
+    elif neg_n > pos_n and neg_n >= max(2, int(n_tot * 0.4)):
+        mood_label = "Mayoritas Negatif"
+        mood_sub = f"{neg_n} dari {n_tot} berita bernada negatif"
+    else:
+        mood_label = "Berimbang / Netral"
+        mood_sub = f"{pos_n} positif, {neg_n} negatif, {neu_n} netral"
+
+    # Alasan bahasa sehari-hari (tanpa R01..R17 atau CF MYCIN)
+    reasons: List[str] = []
+    trend_lbl = linguistic_facts.get("trend", "flat")
+    rsi_lbl = linguistic_facts.get("rsi", "neutral")
+    regime_lbl = linguistic_facts.get("regime", "sideways")
+
+    if n_tot == 0:
+        reasons.append("Tidak ditemukan berita baru hari ini, sehingga sistem sementara mengandalkan posisi pergerakan harga.")
+    else:
+        if factual_n > 0 and opinion_n > 0:
+            reasons.append(
+                f"Dari {n_tot} berita yang dianalisis, terdapat {factual_n} berita kejadian nyata dan {opinion_n} artikel opini/prediksi "
+                "(artikel opini diberi bobot lebih ringan karena belum tentu terjadi)."
+            )
+        elif opinion_n == n_tot:
+            reasons.append(
+                f"Semua {n_tot} berita hari ini masih berupa proyeksi atau opini analis, belum ada pengumuman kejadian korporasi baru."
+            )
+        else:
+            reasons.append(f"Seluruh {n_tot} berita yang ditemukan memuat laporan kejadian atau data ekonomi terkini.")
+
+        if cb_n > 0:
+            reasons.append(
+                f"Sistem menyaring {cb_n} berita dengan judul terlalu dramatis atau berbeda arah dengan isinya agar penilaian tetap objektif."
+            )
+        if decision == "BUY" and neg_n > pos_n:
+            reasons.append(
+                f"Meskipun lebih banyak berita bernada negatif ({neg_n} dari {n_tot}), sistem melihat peluang pantulan karena harga sudah turun atau sebagian judul negatif dinilai berlebihan."
+            )
+        elif decision == "SELL" and pos_n > neg_n:
+            reasons.append(
+                f"Meskipun cukup banyak berita bernada positif ({pos_n} dari {n_tot}), sistem mengingatkan kehati-hatian karena posisi harga sudah tinggi atau ada faktor risiko pembeban."
+            )
+
+    if trend_lbl in ("oversold", "down") or rsi_lbl in ("oversold", "bearish"):
+        reasons.append("Harga saham dalam 20 hari terakhir berada di area penurunan sehingga berpeluang memantul jika sentimen tidak memburuk.")
+    elif trend_lbl in ("overextended", "up") or rsi_lbl in ("overbought", "bullish"):
+        reasons.append("Harga saham sudah naik cukup tinggi dibanding rata-rata 20 hari terakhir (waspada aksi ambil untung jika muncul kabar buruk).")
+    else:
+        reasons.append("Pergerakan harga 20 hari terakhir cenderung mendatar dan stabil di kisaran wajarnya.")
+
+    if regime_lbl == "bull_trend":
+        tech_regime_text = "Tren menengah sedang naik (rata-rata 20 hari berada di atas 50 hari)."
+    elif regime_lbl == "bear_trend":
+        tech_regime_text = "Tren menengah sedang menurun (rata-rata 20 hari berada di bawah 50 hari)."
+    else:
+        tech_regime_text = "Tren menengah sedang bergerak mendatar (sideways)."
+
+    top_aspects: Dict[str, int] = {}
+    for a in articles:
+        tp = a.get("topic_label")
+        if tp:
+            top_aspects[tp] = top_aspects.get(tp, 0) + 1
+    top_topics = [
+        {"topic": k, "count": v}
+        for k, v in sorted(top_aspects.items(), key=lambda kv: -kv[1])[:5]
+    ]
+
+    return {
+        "overall_badge": overall_badge,
+        "badge_tone": badge_tone,
+        "signal_label": signal_label,
+        "confidence_pct": conf_pct,
+        "confidence_tier": conf_tier,
+        "used_fallback": used_fallback,
+        "mood_label": mood_label,
+        "mood_subtext": mood_sub,
+        "counts": {
+            "total": n_tot,
+            "positive": pos_n,
+            "negative": neg_n,
+            "neutral": neu_n,
+            "factual": factual_n,
+            "opinion": opinion_n,
+            "clickbait_filtered": cb_n,
+            "high_impact": high_imp_n,
+        },
+        "plain_reasons": reasons[:3],
+        "technical_plain": tech_regime_text,
+        "top_topics": top_topics,
+        "disclaimer": (
+            "Sistem membaca kecenderungan teks berita & pergerakan harga terkini, bukan memverifikasi kebenaran berita "
+            "dan bukan saran mutlak beli/jual. Selalu sesuaikan dengan riset Anda sendiri."
+        ),
     }
 
 
@@ -112,13 +285,11 @@ async def live_stock_analyze(req: LiveStockRequest):
     warnings: List[str] = []
     if stock_info.get("status") != "ok":
         warnings.append(
-            f"Peringatan Harga: Data yfinance untuk {norm_tk} gagal diambil ({stock_info.get('error', 'gangguan jaringan')}); "
-            "indikator teknikal sementara memakai nilai cadangan."
+            f"Data harga terbaru untuk {norm_tk} sedang tidak dapat diambil dari Yahoo Finance; angka harga yang tampil adalah perkiraan sementara."
         )
     if len(raw_articles) == 0:
         warnings.append(
-            f"Peringatan Berita: Feed RSS (Bing News, CNBC Indonesia, Antara, Detik Finance) tidak mengembalikan artikel terkini untuk {norm_tk}. "
-            "Keputusan di bawah hanya mengandalkan indikator teknikal yfinance (MA-20, RSI-14, Volatilitas) tanpa sinyal berita."
+            f"Belum ada berita terkini untuk {norm_tk} dari sumber RSS hari ini. Analisis sementara hanya melihat posisi grafik harga."
         )
     news_warning = " ".join(warnings)
 
@@ -130,11 +301,12 @@ async def live_stock_analyze(req: LiveStockRequest):
         rsi=stock_info["rsi14"],
         ticker=norm_tk,
         ma20_50=stock_info.get("ma20_50", 0.0),
+        opinion_weight=0.60,
     )
     linguistic_facts = fuzzify(raw_facts)
     decision, cf, fired, trace = infer(linguistic_facts, raw_facts)
 
-    # Hitung juga keputusan jika HANYA membaca Headline (sebagai pembanding di UI)
+    # Hitung juga keputusan jika HANYA membaca Headline (sebagai pembanding)
     headline_only_inputs = [
         {"headline": a["headline"], "body": "", "source": a.get("source", ""), "scope": a.get("scope", "MACRO_IHSG")}
         for a in raw_articles
@@ -147,9 +319,20 @@ async def live_stock_analyze(req: LiveStockRequest):
         rsi=stock_info["rsi14"],
         ticker=norm_tk,
         ma20_50=stock_info.get("ma20_50", 0.0),
+        opinion_weight=0.60,
     )
     lf_head_only = fuzzify(facts_head_only)
     dec_head_only, cf_head_only, _, _ = infer(lf_head_only, facts_head_only)
+
+    user_summary = _build_user_summary(
+        stock_info=stock_info,
+        decision=decision,
+        cf=cf,
+        raw_facts=raw_facts,
+        linguistic_facts=linguistic_facts,
+        fired=fired,
+        trace=trace,
+    )
 
     numeric_clean = {
         k: (round(v, 4) if isinstance(v, (int, float)) else v)
@@ -161,6 +344,7 @@ async def live_stock_analyze(req: LiveStockRequest):
         "stock_info": stock_info,
         "decision": decision,
         "certainty_factors": {k: round(v, 4) for k, v in cf.items()},
+        "user_summary": user_summary,
         "headline_only_comparison": {
             "decision": dec_head_only,
             "cf": {k: round(v, 4) for k, v in cf_head_only.items()},
@@ -170,7 +354,7 @@ async def live_stock_analyze(req: LiveStockRequest):
         "news_status": news_status,
         "news_warning": news_warning,
         "articles_count": len(raw_articles),
-        "news_provenance": "RSS Live (Bing News, CNBC Indonesia, Antara Ekonomi, Detik Finance) + Ekstraksi Isi Artikel & Sindikasi Reuters",
+        "news_provenance": "Portal Ekonomi Indonesia (CNBC Indonesia, Kontan, Detik Finance, Antara, Bing News) & Reuters",
         "numeric_facts": numeric_clean,
         "linguistic_facts": linguistic_facts,
         "fired_rules": fired,

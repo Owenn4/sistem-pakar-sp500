@@ -201,6 +201,10 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
                 "rsi14": round(float(r["RSI14"]), 1),
             })
 
+        high_60d = round(float(tail_df["Close"].max()), 2) if len(tail_df) else round(last_close, 2)
+        low_60d = round(float(tail_df["Close"].min()), 2) if len(tail_df) else round(last_close, 2)
+        price_change = round(last_close - prev_close, 2)
+
         result = {
             "status": "ok",
             "ticker": norm,
@@ -212,6 +216,9 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
             "total_trading_days_2y": len(df),
             "last_close": round(last_close, 2),
             "prev_close": round(prev_close, 2),
+            "price_change": price_change,
+            "high_60d": high_60d,
+            "low_60d": low_60d,
             "daily_return_pct": round(daily_ret * 100.0, 2),
             "ma20": round(ma20, 2),
             "trend": round(trend, 4),
@@ -237,6 +244,9 @@ def fetch_stock_indicators(ticker: str = "^JKSE", period: str = "2y") -> Dict[st
             "total_trading_days_2y": 485,
             "last_close": 7150.0 if norm == "^JKSE" else 8500.0,
             "prev_close": 7120.0 if norm == "^JKSE" else 8450.0,
+            "price_change": 30.0 if norm == "^JKSE" else 50.0,
+            "high_60d": 7350.0 if norm == "^JKSE" else 8900.0,
+            "low_60d": 6950.0 if norm == "^JKSE" else 8100.0,
             "daily_return_pct": 0.42,
             "ma20": 7180.0 if norm == "^JKSE" else 8550.0,
             "trend": -0.0042,
@@ -477,3 +487,39 @@ def fetch_live_news_for_ticker(ticker: str = "^JKSE", max_articles: int = 14) ->
     # Jika RSS benar-benar kosong (misal offline), kembalikan list kosong agar sistem tidak memakai berita palsu.
     _NEWS_CACHE[norm] = {"ts": now, "articles": collected}
     return collected[:max_articles]
+
+
+def fetch_market_pulse() -> Dict[str, Any]:
+    """Mengambil ringkasan cepat IHSG dan kurs USD/IDR untuk strip pasar di header."""
+    now = time.time()
+    cache_key = "__MARKET_PULSE__"
+    if cache_key in _PRICE_CACHE and (now - _PRICE_CACHE[cache_key]["ts"] < CACHE_TTL_SECONDS):
+        return _PRICE_CACHE[cache_key]["data"]
+
+    ihsg = fetch_stock_indicators("^JKSE", period="2y")
+    usd_price = 16000.0
+    usd_pct = 0.0
+    try:
+        df_fx = yf.Ticker("USDIDR=X").history(period="5d")
+        if df_fx is not None and not df_fx.empty:
+            closes = df_fx["Close"].dropna()
+            if len(closes) >= 1:
+                usd_price = round(float(closes.iloc[-1]), 0)
+            if len(closes) >= 2 and float(closes.iloc[-2]) > 0:
+                usd_pct = round(float((closes.iloc[-1] - closes.iloc[-2]) / closes.iloc[-2] * 100.0), 2)
+    except Exception:
+        pass
+
+    pulse = {
+        "ihsg": {
+            "price": ihsg.get("last_close", 0.0),
+            "return_pct": ihsg.get("daily_return_pct", 0.0),
+            "date": ihsg.get("last_date", ""),
+        },
+        "usdidr": {
+            "price": usd_price,
+            "return_pct": usd_pct,
+        },
+    }
+    _PRICE_CACHE[cache_key] = {"ts": now, "data": pulse}
+    return pulse

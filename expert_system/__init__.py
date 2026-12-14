@@ -22,10 +22,12 @@ from .benchmark import (
 )
 from .indo_market import (
     FEATURED_TICKERS,
+    EXTRA_TICKERS_INFO,
     normalize_indo_ticker,
     get_ticker_metadata,
     fetch_stock_indicators,
     fetch_live_news_for_ticker,
+    fetch_market_pulse,
 )
 
 __all__ = [
@@ -54,8 +56,10 @@ __all__ = [
     "OVERALL_METRICS",
     "load_2y_dataset",
     "FEATURED_TICKERS",
+    "EXTRA_TICKERS_INFO",
     "normalize_indo_ticker",
     "get_ticker_metadata",
     "fetch_stock_indicators",
     "fetch_live_news_for_ticker",
+    "fetch_market_pulse",
 ]

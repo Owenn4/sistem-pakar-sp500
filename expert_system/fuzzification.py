@@ -148,6 +148,7 @@ def make_facts(
     rsi: float = 50.0,
     ticker: str = "^JKSE",
     ma20_50: float = 0.0,
+    opinion_weight: float = 1.0,
 ) -> Dict[str, Any]:
     """
     Membangun kamus fakta numerik dari daftar artikel berita (masing-masing punya Headline + Isi Berita)
@@ -212,6 +213,8 @@ def make_facts(
             'clickbait_ratio': 0.0,
             'ticker_specific_count': 0,
             'macro_news_count': 0,
+            'factual_count': 0,
+            'opinion_count': 0,
             'econ': 0.0,
             'fin': 0.0,
             'articles_analysis': [],
@@ -227,7 +230,12 @@ def make_facts(
     def _weighted_avg(arts: List[Dict[str, Any]], key: str) -> float:
         if not arts:
             return 0.0
-        weights = [float(a.get("source_weight", 1.0)) * float(a.get("time_weight", 1.0)) for a in arts]
+        weights = [
+            float(a.get("source_weight", 1.0))
+            * float(a.get("time_weight", 1.0))
+            * (float(opinion_weight) if a.get("news_kind") == "SPECULATIVE_OPINION" else 1.0)
+            for a in arts
+        ]
         vals = [float(a.get(key, 0.0)) for a in arts]
         if sum(weights) <= 0:
             return float(np.mean(vals))
@@ -289,6 +297,8 @@ def make_facts(
         'clickbait_ratio': round(float(clickbait_count / n), 4),
         'ticker_specific_count': len(ticker_arts),
         'macro_news_count': len(macro_arts),
+        'factual_count': sum(1 for a in analyzed_articles if a.get("news_kind") != "SPECULATIVE_OPINION"),
+        'opinion_count': sum(1 for a in analyzed_articles if a.get("news_kind") == "SPECULATIVE_OPINION"),
         'articles_analysis': analyzed_articles,
     }
 

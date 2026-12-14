@@ -72,7 +72,9 @@ LEXICON: Dict[str, float] = {
     'depresiasi': -0.55, 'netsell': -0.65, 'outflow': -0.60, 'outflows': -0.60,
     'kabur': -0.60, 'hengkang': -0.60, 'lepas': -0.35, 'obral': -0.50,
     'phk': -0.65, 'pengangguran': -0.55, 'sanksi': -0.60, 'denda': -0.50,
-    'korupsi': -0.75, 'skandal': -0.75, 'pengetatan': -0.45, 'hawkish': -0.50,
+    'korupsi': -0.75, 'skandal': -0.75, 'mundur': -0.55, 'resign': -0.55,
+    'tersangka': -0.75, 'diperiksa': -0.45, 'dirombak': -0.35, 'auditkhusus': -0.50,
+    'pencabutanizin': -0.80, 'pengetatan': -0.45, 'hawkish': -0.50,
     'ratehike': -0.60, 'inflasi': -0.35, 'mahal': -0.35, 'konflik': -0.55,
     'perang': -0.65, 'tarif': -0.30, 'suspend': -0.70, 'suspensi': -0.70,
     'zonamerah': -0.55, 'rekomendasijual': -0.60, 'cutloss': -0.55, 'overvalued': -0.45,
@@ -177,6 +179,9 @@ PHRASES: Dict[str, str] = {
     'kredit macet': 'npl',
     'rasio kredit macet': 'npl',
     'non performing loan': 'npl',
+    'mengundurkan diri': 'mundur',
+    'audit khusus': 'auditkhusus',
+    'pencabutan izin': 'pencabutanizin',
     'rekomendasi beli': 'rekomendasibeli',
     'rekomendasi jual': 'rekomendasijual',
     'zona hijau': 'zonahijau',
@@ -652,4 +657,154 @@ def analyze_article_headline_vs_body(
         "sensational_words": sensational_hits,
         "aspect_scores": merged_aspects,
         "headline_tokens": analyze_headline_detail(headline)["tokens"],
+        **build_user_article_meta(
+            headline=headline,
+            body=cleaned_body if has_body else body,
+            evidence_snippet=evidence_snippet,
+            effective_score=effective_score,
+            source_weight=source_weight,
+            status=status,
+            aspect_scores=merged_aspects,
+            scope=scope,
+        ),
+    }
+
+
+_OPINION_PATTERNS = re.compile(
+    r"\b("
+    r"prediksi|diprediksi|memprediksi|proyeksi|diproyeksikan|"
+    r"berpotensi|potensi|diperkirakan|memperkirakan|perkiraan|"
+    r"rekomendasi|simak rekomendasi|intip rekomendasi|saham pilihan|"
+    r"target harga|analis|riset|outlook|skenario|peluang cuan|"
+    r"diramal|bakal|akan menguji|level support|resistance"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_FACT_EVENT_PATTERNS = re.compile(
+    r"\b("
+    r"resmi|mengumumkan|mengundurkan diri|mundur|resign|tersangka|diperiksa|"
+    r"melaporkan|membukukan|mencatat|meraih|pembagian dividen|dividen|"
+    r"rups|akuisisi|merger|suspensi|suspend|gagal bayar|sanksi|denda|"
+    r"bi rate|ditetapkan|tahan suku bunga|pangkas suku bunga|naikkan suku bunga|"
+    r"kuartal|semester|tahun buku|audit"
+    r")\b",
+    re.IGNORECASE,
+)
+
+_TOPIC_MAP_ID: Dict[str, str] = {
+    "monetary": "Suku Bunga",
+    "rupiah_fx": "Kurs Rupiah",
+    "financial": "Keuangan & Laba",
+    "inflation": "Inflasi",
+    "commodity_sector": "Komoditas & Sektor",
+    "economy": "Ekonomi Makro",
+    "market": "Pasar Saham",
+}
+
+
+def classify_news_kind(headline: str, body: str = "") -> str:
+    """Membedakan berita Fakta/Kejadian Nyata vs Opini/Prediksi Analis."""
+    lead = f"{headline or ''} {(body or '')[:260]}"
+    has_opinion = bool(_OPINION_PATTERNS.search(lead))
+    has_fact = bool(_FACT_EVENT_PATTERNS.search(lead))
+    if has_opinion and not has_fact:
+        return "SPECULATIVE_OPINION"
+    if has_fact:
+        return "FACTUAL_EVENT"
+    return "SPECULATIVE_OPINION" if _OPINION_PATTERNS.search(headline or "") else "FACTUAL_EVENT"
+
+
+def _build_impact_summary(
+    top_aspect: Optional[str],
+    bucket: str,
+    status: str,
+    news_kind: str,
+    evidence_snippet: str,
+    scope: str,
+) -> str:
+    """Menyusun 1-2 kalimat dampak yang mudah dimengerti investor awam."""
+    if status == "CLICKBAIT_EXAGGERATED":
+        prefix = "Judul berita terdengar dramatis, namun isi beritanya lebih tenang."
+    elif status == "DIVERGENT_CONTENT":
+        prefix = "Isi berita berlawanan arah dengan judulnya sehingga penilaian mengikuti isi artikel."
+    elif bucket == "POSITIVE":
+        if top_aspect == "monetary":
+            prefix = "Sinyal kebijakan suku bunga yang lebih ramah mendukung minat beli investor dan saham sensitif bunga."
+        elif top_aspect == "rupiah_fx":
+            prefix = "Penguatan Rupiah dan potensi masuknya dana asing cenderung menopang pergerakan saham."
+        elif top_aspect == "financial":
+            prefix = "Kabar kinerja keuangan/dividen yang positif memperkuat kepercayaan investor terhadap fundamental emiten."
+        elif top_aspect == "commodity_sector":
+            prefix = "Sentimen sektor dan komoditas yang membaik berpotensi mengangkat prospek pendapatan."
+        else:
+            prefix = "Sentimen berita secara keseluruhan mendukung iklim beli di pasar saham."
+    elif bucket == "NEGATIVE":
+        if top_aspect == "monetary":
+            prefix = "Tekanan suku bunga tinggi berpotensi menaikkan biaya dana dan membebani valuasi saham."
+        elif top_aspect == "rupiah_fx":
+            prefix = "Pelemahan Rupiah dan risiko keluarnya dana asing dapat menekan pergerakan harga saham."
+        elif top_aspect == "financial":
+            prefix = "Tekanan pada kinerja keuangan, biaya, atau manajemen emiten berpotensi membuat investor lebih berhati-hati."
+        elif top_aspect == "commodity_sector":
+            prefix = "Pelemahan sektor/komoditas berpotensi menekan margin pendapatan emiten terkait."
+        else:
+            prefix = "Sentimen pasar atau faktor makro sedang memberi tekanan kehati-hatian bagi investor."
+    else:
+        prefix = "Nada berita cenderung berimbang atau netral sehingga dampaknya ke harga belum dominan."
+
+    snippet = (evidence_snippet or "").strip()
+    if snippet and len(snippet) > 35 and status != "HEADLINE_ONLY":
+        if len(snippet) > 155:
+            snippet = snippet[:152].rstrip(" ,;:") + "..."
+        return f"{prefix} Sorotan isi: \"{snippet}\""
+    if news_kind == "SPECULATIVE_OPINION":
+        return f"{prefix} Catatan: artikel ini memuat proyeksi/opini analis, bukan kejadian yang sudah pasti."
+    if scope == "MACRO_IHSG":
+        return f"{prefix} Faktor ekonomi umum ini ikut memengaruhi pergerakan saham unggulan BEI."
+    return prefix
+
+
+def build_user_article_meta(
+    headline: str,
+    body: str,
+    evidence_snippet: str,
+    effective_score: float,
+    source_weight: float,
+    status: str,
+    aspect_scores: Dict[str, float],
+    scope: str,
+) -> Dict[str, Any]:
+    """Metadata ramah pengguna awam per artikel untuk tampilan portal."""
+    news_kind = classify_news_kind(headline, body)
+    news_kind_label = "Opini / Prediksi" if news_kind == "SPECULATIVE_OPINION" else "Fakta / Kejadian"
+    sentiment_bucket = (
+        "POSITIVE" if effective_score >= 0.08
+        else "NEGATIVE" if effective_score <= -0.08
+        else "NEUTRAL"
+    )
+    top_asp = max(aspect_scores.items(), key=lambda kv: abs(kv[1]))[0] if aspect_scores else None
+    topic_label = _TOPIC_MAP_ID.get(top_asp, "Ekonomi Makro" if scope == "MACRO_IHSG" else "Berita Emiten")
+
+    # Skala intuitif 1.0 - 10.0 seperti portal berita finansial modern
+    raw_10 = 2.5 + min(1.0, abs(effective_score)) * 7.5 + max(0.0, source_weight - 1.0) * 2.5
+    if news_kind == "SPECULATIVE_OPINION":
+        raw_10 *= 0.90
+    impact_score_10 = round(float(min(10.0, max(1.0, raw_10))), 1)
+
+    return {
+        "news_kind": news_kind,
+        "news_kind_label": news_kind_label,
+        "sentiment_bucket": sentiment_bucket,
+        "topic_label": topic_label,
+        "impact_score_10": impact_score_10,
+        "is_clickbait_filtered": status in ("CLICKBAIT_EXAGGERATED", "DIVERGENT_CONTENT"),
+        "impact_summary": _build_impact_summary(
+            top_aspect=top_asp,
+            bucket=sentiment_bucket,
+            status=status,
+            news_kind=news_kind,
+            evidence_snippet=evidence_snippet,
+            scope=scope,
+        ),
     }
