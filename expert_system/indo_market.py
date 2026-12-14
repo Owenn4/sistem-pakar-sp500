@@ -7,7 +7,9 @@ Mendukung:
    dengan ekstraksi Isi Berita (Full Text / Lead Paragraphs) secara etis (Rate-Limited + Caching).
 """
 
+import ipaddress
 import re
+import socket
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
@@ -673,6 +675,289 @@ def fetch_market_pulse() -> Dict[str, Any]:
             "price": usd_price,
             "return_pct": usd_pct,
         },
+        "bei_session": get_current_bei_session(),
     }
     _PRICE_CACHE[cache_key] = {"ts": now, "data": pulse}
     return pulse
+
+
+def get_current_bei_session(now_dt: Optional[datetime] = None) -> Dict[str, str]:
+    """Menentukan status sesi perdagangan Bursa Efek Indonesia (WIB / UTC+7)."""
+    dt = now_dt.astimezone(_WIB_TZ) if (now_dt and now_dt.tzinfo) else (now_dt or datetime.now(_WIB_TZ))
+    wd = dt.weekday()  # 0=Senin .. 6=Minggu
+    hhmm = dt.hour * 60 + dt.minute
+    if wd >= 5:
+        code = "non_trading"
+        label = "Akhir Pekan (Bursa Tutup)"
+        tone = "muted"
+    elif hhmm < 9 * 60:
+        code = "pre_market"
+        label = "Pre-Market (<09:00 WIB)"
+        tone = "amber"
+    elif hhmm < 16 * 60:
+        code = "intraday"
+        label = "Bursa Buka (09:00–16:00 WIB)"
+        tone = "green"
+    else:
+        code = "after_hours"
+        label = "After-Hours (≥16:00 WIB)"
+        tone = "blue"
+    return {
+        "code": code,
+        "label": label,
+        "tone": tone,
+        "now_wib": dt.strftime("%d %b %Y, %H:%M WIB"),
+    }
+
+
+def validate_public_http_url(url: str) -> Tuple[bool, str]:
+    """
+    Validasi keamanan URL sebelum diambil server (mencegah SSRF ke jaringan lokal/internal).
+    Hanya mengizinkan skema http/https menuju host publik.
+    """
+    raw = (url or "").strip()
+    if not raw:
+        return False, "URL tidak boleh kosong."
+    try:
+        parsed = urlparse(raw)
+    except Exception:
+        return False, "Format URL tidak valid."
+
+    if parsed.scheme.lower() not in ("http", "https"):
+        return False, "Hanya URL http:// atau https:// yang diizinkan."
+
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False, "Nama domain URL tidak ditemukan."
+    if host in ("localhost", "ip6-localhost") or host.endswith((".local", ".internal", ".localhost")):
+        return False, "Akses ke host lokal/internal diblokir demi keamanan."
+
+    # Jika host langsung berupa IP literal
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if not ip_obj.is_global:
+            return False, "Alamat IP non-publik diblokir demi keamanan."
+        return True, ""
+    except ValueError:
+        pass
+
+    # Resolusi DNS untuk memastikan tidak mengarah ke IP privat/loopback
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+        if not infos:
+            return False, "Domain tidak dapat ditemukan."
+        for info in infos:
+            addr = info[4][0]
+            ip_obj = ipaddress.ip_address(addr)
+            if not ip_obj.is_global:
+                return False, "Domain mengarah ke alamat non-publik dan diblokir."
+    except socket.gaierror:
+        return False, f"Domain '{host}' tidak dapat dihubungi."
+    except Exception:
+        return False, "Gagal memvalidasi alamat tujuan URL."
+
+    return True, ""
+
+
+_TITLE_SUFFIX_RE = re.compile(
+    r"\s*(?:\||[-–—])\s*(?:cnbc\s*indonesia|kontan(?:\.co\.id)?|detik(?:finance|com)?|antara(?:news)?|"
+    r"kompas(?:\.com)?|bisnis(?:\.com)?|idnfinancials|investor\.id|katadata|liputan6|tempo\.co|idx\s*channel|"
+    r"sindonews|okezone|reuters|bloomberg|yahoo\s*finance).*$",
+    re.IGNORECASE,
+)
+
+
+def extract_article_from_url(url: str, max_bytes: int = 2 * 1024 * 1024) -> Dict[str, Any]:
+    """
+    Mengekstrak judul, isi artikel, dan nama media secara aman dari tautan berita publik
+    untuk fitur Cek Berita dari Link.
+    """
+    real_url = _unwrap_news_url((url or "").strip())
+    ok, err = validate_public_http_url(real_url)
+    if not ok:
+        return {"ok": False, "url": real_url, "headline": "", "body": "", "source": "", "error": err}
+
+    try:
+        res = requests.get(real_url, headers=HTTP_HEADERS, timeout=6.0, stream=True, allow_redirects=True)
+        # Re-validasi URL akhir setelah redirect agar tidak lompat ke IP privat
+        final_url = res.url or real_url
+        ok_final, err_final = validate_public_http_url(final_url)
+        if not ok_final:
+            res.close()
+            return {"ok": False, "url": final_url, "headline": "", "body": "", "source": "", "error": err_final}
+
+        if res.status_code != 200:
+            res.close()
+            return {
+                "ok": False,
+                "url": final_url,
+                "headline": "",
+                "body": "",
+                "source": "",
+                "error": f"Portal berita menolak akses (HTTP {res.status_code}). Coba tempel judul & isi secara manual.",
+            }
+
+        chunks: List[bytes] = []
+        total = 0
+        for chunk in res.iter_content(chunk_size=16384):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                break
+            chunks.append(chunk)
+        res.close()
+
+        raw_bytes = b"".join(chunks)
+        enc = res.encoding or "utf-8"
+        html_text = raw_bytes.decode(enc, errors="replace")
+        soup = BeautifulSoup(html_text, "html.parser")
+
+        # 1. Nama media
+        source_name = ""
+        meta_site = soup.find("meta", attrs={"property": "og:site_name"})
+        if meta_site and meta_site.get("content"):
+            source_name = str(meta_site["content"]).strip()
+        if not source_name:
+            host = (urlparse(final_url).hostname or "").replace("www.", "")
+            source_name = host or "Portal Berita"
+
+        # 2. Judul berita
+        headline = ""
+        meta_title = soup.find("meta", attrs={"property": "og:title"}) or soup.find("meta", attrs={"name": "twitter:title"})
+        if meta_title and meta_title.get("content"):
+            headline = str(meta_title["content"]).strip()
+        if not headline:
+            h1 = soup.find("h1")
+            if h1:
+                headline = h1.get_text(" ", strip=True)
+        if not headline and soup.title and soup.title.string:
+            headline = soup.title.string.strip()
+        headline = re.sub(r"\s+", " ", _TITLE_SUFFIX_RE.sub("", headline)).strip()
+
+        # 3. Meta description (cadangan bila paywall/JS-rendered)
+        meta_desc = ""
+        md = soup.find("meta", attrs={"property": "og:description"}) or soup.find("meta", attrs={"name": "description"})
+        if md and md.get("content"):
+            meta_desc = re.sub(r"\s+", " ", str(md["content"])).strip()
+
+        # 4. Bersihkan elemen navigasi & ekstrak paragraf isi
+        for tag in soup(["script", "style", "noscript", "nav", "footer", "aside", "header", "form"]):
+            tag.decompose()
+
+        scope_root = soup.find("article") or soup.find("main") or soup
+        skip_phrases = (
+            "baca juga", "simak juga", "lihat juga", "advertisement", "iklan",
+            "scroll to continue", "copyright", "pewarta", "editor:", "reporter:",
+            "artikel ini telah tayang", "dapatkan informasi", "follow google news",
+            "subscribe", "berlangganan", "halaman selanjutnya",
+        )
+        paragraphs: List[str] = []
+        for p in scope_root.find_all("p"):
+            txt = re.sub(r"\s+", " ", p.get_text(" ", strip=True)).strip()
+            low = txt.lower()
+            if len(txt) >= 45 and not any(sk in low for sk in skip_phrases):
+                if txt not in paragraphs:
+                    paragraphs.append(txt)
+            if len(paragraphs) >= 10 or sum(len(x) for x in paragraphs) >= 3800:
+                break
+
+        # Jika container <article> tidak banyak <p>, fallback ke seluruh dokumen
+        if len(paragraphs) < 2 and scope_root is not soup:
+            for p in soup.find_all("p"):
+                txt = re.sub(r"\s+", " ", p.get_text(" ", strip=True)).strip()
+                low = txt.lower()
+                if len(txt) >= 45 and not any(sk in low for sk in skip_phrases):
+                    if txt not in paragraphs:
+                        paragraphs.append(txt)
+                if len(paragraphs) >= 10 or sum(len(x) for x in paragraphs) >= 3800:
+                    break
+
+        used_meta_fallback = False
+        body = " ".join(paragraphs).strip()
+        if len(body) < 80 and meta_desc:
+            body = meta_desc
+            used_meta_fallback = True
+
+        if not headline:
+            return {
+                "ok": False,
+                "url": final_url,
+                "headline": "",
+                "body": "",
+                "source": source_name,
+                "error": "Judul berita tidak terbaca dari halaman ini (kemungkinan halaman memerlukan JavaScript atau login). Silakan tempel teks secara manual.",
+            }
+
+        return {
+            "ok": True,
+            "url": final_url,
+            "headline": headline,
+            "body": body,
+            "source": source_name,
+            "used_meta_fallback": used_meta_fallback,
+            "error": "",
+        }
+    except requests.Timeout:
+        return {
+            "ok": False,
+            "url": real_url,
+            "headline": "",
+            "body": "",
+            "source": "",
+            "error": "Waktu koneksi ke portal berita habis (timeout). Silakan tempel teks berita secara manual.",
+        }
+    except Exception:
+        return {
+            "ok": False,
+            "url": real_url,
+            "headline": "",
+            "body": "",
+            "source": "",
+            "error": "Gagal mengakses tautan berita tersebut. Pastikan URL benar atau tempel judul & isi secara manual.",
+        }
+
+
+_ISSUER_DETECT_PATTERNS: List[Tuple[str, List[str]]] = [
+    ("BBCA.JK", ["bbca", "bank central asia", "bca"]),
+    ("BBRI.JK", ["bbri", "bank rakyat indonesia", "bri"]),
+    ("BMRI.JK", ["bmri", "bank mandiri", "mandiri"]),
+    ("BBNI.JK", ["bbni", "bank negara indonesia", "bni"]),
+    ("TLKM.JK", ["tlkm", "telkom indonesia", "telkom", "telkomsel"]),
+    ("ASII.JK", ["asii", "astra international", "astra"]),
+    ("ADRO.JK", ["adro", "alamtri", "adaro"]),
+    ("ANTM.JK", ["antm", "aneka tambang", "antam"]),
+    ("GOTO.JK", ["goto", "gojek tokopedia"]),
+    ("UNVR.JK", ["unvr", "unilever indonesia", "unilever"]),
+    ("ICBP.JK", ["icbp", "indofood cbp"]),
+    ("INDF.JK", ["indf", "indofood sukses", "indofood"]),
+    ("PGAS.JK", ["pgas", "perusahaan gas negara", "pgn"]),
+    ("PTBA.JK", ["ptba", "bukit asam"]),
+    ("ITMG.JK", ["itmg", "indo tambangraya"]),
+    ("KLBF.JK", ["klbf", "kalbe farma", "kalbe"]),
+    ("BREN.JK", ["bren", "barito renewables"]),
+    ("AMMN.JK", ["ammn", "amman mineral"]),
+]
+
+
+def detect_ticker_from_text(text: str) -> Optional[str]:
+    """Mendeteksi kode emiten BEI yang paling dominan disebut dalam judul/isi berita."""
+    low = (text or "").lower()
+    if not low.strip():
+        return None
+    best_tk: Optional[str] = None
+    best_score = 0
+    for tk, aliases in _ISSUER_DETECT_PATTERNS:
+        score = 0
+        for idx, kw in enumerate(aliases):
+            hits = len(re.findall(rf"\b{re.escape(kw)}\b", low))
+            # Kode ticker 4 huruf diberi bobot lebih tinggi (2x) daripada alias umum
+            score += hits * (2 if idx == 0 else 1)
+        if score > best_score:
+            best_score = score
+            best_tk = tk
+    if best_tk:
+        return best_tk
+    if re.search(r"\b(ihsg|indeks harga saham gabungan|bursa efek indonesia|bei|lq45)\b", low):
+        return "^JKSE"
+    return None

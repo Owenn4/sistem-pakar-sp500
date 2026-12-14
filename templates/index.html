@@ -95,6 +95,11 @@
           <span id="pulse-usd-price" class="font-mono font-semibold tabular-nums text-[#0F172A] dark:text-white">-</span>
           <span id="pulse-usd-pct" class="font-mono text-[11px] font-semibold tabular-nums text-[#64748B]">-</span>
         </div>
+        <span class="text-[#CBD5E1] dark:text-[#334155] hidden sm:inline">|</span>
+        <div class="flex items-center space-x-1.5">
+          <span id="pulse-bei-dot" class="w-2 h-2 rounded-full bg-[#94A3B8]"></span>
+          <span id="pulse-bei-session" class="text-[11px] font-medium text-[#475569] dark:text-[#CBD5E1]">Sesi BEI...</span>
+        </div>
       </div>
     </div>
   </header>
@@ -160,11 +165,14 @@
             <button onclick="toggleWatchlist()" id="btn-watchlist-toggle" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition">
               &#9734; Pantau
             </button>
+            <button onclick="openRadarModal()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition">
+              &#9889; Radar Pasar
+            </button>
             <button onclick="openCompareModal()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#2A2F3A] text-xs font-medium text-[#334155] dark:text-[#CBD5E1] hover:border-[#0F766E] transition">
               &#8644; Bandingkan
             </button>
             <button onclick="openCheckerModal()" class="px-2.5 py-1 rounded-lg bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#0D625B] transition">
-              Cek Berita Sendiri
+              Cek Berita / Link
             </button>
           </div>
         </div>
@@ -325,6 +333,49 @@
         </div>
       </section>
 
+      <!-- 6B. REKAM JEJAK PREDIKSI TERBARU (TRACK RECORD LIVE) -->
+      <section class="rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#22262E] p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">REKAM JEJAK PREDIKSI</div>
+            <h2 class="text-sm sm:text-base font-bold text-[#0F172A] dark:text-white">
+              Bukti Prediksi Terbaru vs Harga Esok Harinya
+            </h2>
+            <p id="u-tr-meta" class="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+              Memuat riwayat evaluasi terbaru...
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            <div class="flex items-center gap-1 bg-[#F1F5F9] dark:bg-[#1A1E26] p-1 rounded-lg text-[11px] font-semibold">
+              <button type="button" onclick="setTrackRecordScope('CURRENT')" id="tr-scope-current" class="px-2.5 py-0.5 rounded bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm">Saham Ini</button>
+              <button type="button" onclick="setTrackRecordScope('ALL')" id="tr-scope-all" class="px-2.5 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]">Semua LQ45</button>
+            </div>
+            <button type="button" onclick="triggerLiveDatasetSync()" id="btn-sync-latest" class="px-3 py-1.5 rounded-lg bg-[#0F766E] text-white text-[11px] font-semibold hover:bg-[#0D625B] transition">
+              &#8635; Perbarui s/d Hari Ini
+            </button>
+          </div>
+        </div>
+
+        <div id="u-tr-sync-banner" class="hidden rounded-xl bg-[#F0FDFA] dark:bg-[rgba(15,118,110,0.18)] border border-[#CCFBF1] dark:border-[#115E59] px-3.5 py-2 text-xs text-[#0F766E] dark:text-[#5EEAD4]"></div>
+
+        <div class="grid grid-cols-3 gap-2.5 text-xs" id="u-tr-stats">
+          <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] p-3">
+            <div class="text-[10px] uppercase tracking-wider text-[#64748B]">Ketepatan Terbaru</div>
+            <div id="u-tr-acc" class="text-base font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] p-3">
+            <div class="text-[10px] uppercase tracking-wider text-[#64748B]">Rata-rata Return BUY</div>
+            <div id="u-tr-ret" class="text-base font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-0.5">-</div>
+          </div>
+          <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#F1F5F9] dark:border-[#242936] p-3">
+            <div class="text-[10px] uppercase tracking-wider text-[#64748B]">Data Terakhir</div>
+            <div id="u-tr-last" class="text-base font-bold font-mono tabular-nums text-[#0F172A] dark:text-white mt-0.5">-</div>
+          </div>
+        </div>
+
+        <div id="u-tr-list" class="divide-y divide-[#F1F5F9] dark:divide-[#22262E] text-xs"></div>
+      </section>
+
       <!-- 7. POPULAR BEI TICKERS GRID -->
       <section class="space-y-3">
         <div class="flex items-center justify-between">
@@ -359,35 +410,145 @@
     </div>
   </footer>
 
-  <!-- MODAL: CEK BERITA SENDIRI (MINI USER NEWS CHECKER) -->
+  <!-- MODAL: CEK BERITA SENDIRI (LINK URL + KONTEKS PASAR LIVE / SKENARIO) -->
   <div id="modal-news-checker" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="w-full max-w-xl rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#262B35] p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+    <div class="w-full max-w-2xl rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#262B35] p-5 sm:p-6 space-y-4 shadow-xl max-h-[92vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#22262E] pb-3">
         <div>
-          <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Cek Berita Sendiri</h3>
-          <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">Tempel judul atau isi berita dari grup/portal untuk dicek sentimen &amp; indikasi clickbait-nya</p>
+          <h3 class="text-base font-bold text-[#0F172A] dark:text-white">Cek Berita dari Link atau Teks</h3>
+          <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">Periksa indikasi clickbait sekaligus dampaknya terhadap kondisi pasar saham saat ini (atau uji skenario lain)</p>
         </div>
         <button onclick="closeCheckerModal()" class="text-xs px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white">Tutup</button>
       </div>
 
+      <!-- Mode Input: Link URL vs Teks Manual -->
+      <div class="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-[#1A1E26] p-1 rounded-xl text-xs font-semibold">
+        <button type="button" onclick="setCheckerInputMode('url')" id="chk-tab-url" class="flex-1 py-1.5 rounded-lg bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm transition">
+          &#128279; Tempel Link Berita (URL)
+        </button>
+        <button type="button" onclick="setCheckerInputMode('text')" id="chk-tab-text" class="flex-1 py-1.5 rounded-lg text-[#64748B] dark:text-[#94A3B8] transition">
+          &#128221; Tempel Teks Manual
+        </button>
+      </div>
+
       <div class="space-y-3 text-xs">
-        <div>
-          <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Judul Berita <span class="text-[#DC2626]">*</span></label>
-          <input id="chk-headline" type="text" placeholder="Contoh: IHSG Kebakaran! Saham Perbankan Terjun Bebas di Awal Sesi"
+        <!-- Input URL -->
+        <div id="chk-url-pane">
+          <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Tautan Berita (CNBC Indonesia, Kontan, Detik, Antara, dll.)</label>
+          <input id="chk-url" type="url" placeholder="https://www.cnbcindonesia.com/market/..."
             class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3.5 py-2 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none">
+          <p class="text-[11px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+            Sistem otomatis mengambil judul &amp; isi penuh artikel dari link tersebut. Jika media berbayar/terkunci, gunakan tab Teks Manual.
+          </p>
         </div>
-        <div>
-          <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Isi Berita (Opsional — sangat disarankan agar sistem cek keaslian isi)</label>
-          <textarea id="chk-body" rows="4" placeholder="Tempel 1-2 paragraf isi artikel di sini..."
-            class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3.5 py-2 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none"></textarea>
+
+        <!-- Input Teks Manual -->
+        <div id="chk-text-pane" class="hidden space-y-2.5">
+          <div>
+            <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Judul Berita <span class="text-[#DC2626]">*</span></label>
+            <input id="chk-headline" type="text" placeholder="Contoh: IHSG Kebakaran! Saham Perbankan Terjun Bebas di Awal Sesi"
+              class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3.5 py-2 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none">
+          </div>
+          <div>
+            <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Isi Berita (Disarankan agar sistem memverifikasi keaslian isi)</label>
+            <textarea id="chk-body" rows="3" placeholder="Tempel 1-2 paragraf isi artikel di sini..."
+              class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3.5 py-2 text-xs sm:text-sm text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none"></textarea>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <button type="button" onclick="fillCheckerExample()" class="text-xs text-[#0F766E] dark:text-[#2DD4BF] hover:underline">Isi contoh berita clickbait</button>
+
+        <!-- Emiten & Konteks Pasar -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          <div>
+            <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Saham Terkait</label>
+            <select id="chk-ticker" class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3 py-2 text-xs text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none">
+              <option value="AUTO">Otomatis deteksi dari teks berita</option>
+              <option value="BBCA.JK">BBCA · Bank Central Asia</option>
+              <option value="BBRI.JK">BBRI · Bank Rakyat Indonesia</option>
+              <option value="BMRI.JK">BMRI · Bank Mandiri</option>
+              <option value="BBNI.JK">BBNI · Bank Negara Indonesia</option>
+              <option value="TLKM.JK">TLKM · Telkom Indonesia</option>
+              <option value="ASII.JK">ASII · Astra International</option>
+              <option value="ADRO.JK">ADRO · Alamtri Resources</option>
+              <option value="ANTM.JK">ANTM · Aneka Tambang</option>
+              <option value="^JKSE">IHSG · Indeks Gabungan (^JKSE)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Konteks Kondisi Pasar</label>
+            <select id="chk-context-mode" onchange="onCheckerContextChange()" class="w-full rounded-xl border border-[#E2E8F0] dark:border-[#2A2F3A] bg-[#F8FAFC] dark:bg-[#1A1E26] px-3 py-2 text-xs text-[#0F172A] dark:text-white focus:border-[#0F766E] focus:outline-none">
+              <option value="live">Pasar Live Hari Ini (Harga + IHSG 35%)</option>
+              <option value="crash">Uji Skenario: Pasar Lagi Merah / Crash</option>
+              <option value="bullish">Uji Skenario: Pasar Lagi Hijau / Reli</option>
+              <option value="custom">Atur Skenario Manual (Slider)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Panel Skenario Manual (Tersembunyi kecuali mode 'custom') -->
+        <div id="chk-custom-sliders" class="hidden rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-3.5 space-y-2.5">
+          <div class="text-[11px] font-semibold text-[#0F766E] dark:text-[#2DD4BF]">Pengaturan Skenario Hipotetis ("Bagaimana Jika")</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <div class="flex justify-between text-[11px] mb-1"><span>Jarak MA-20</span><strong id="chk-val-trend" class="font-mono">0.0%</strong></div>
+              <input id="chk-sl-trend" type="range" min="-6" max="6" step="0.5" value="0" oninput="syncCheckerSliders()" class="w-full accent-[#0F766E]">
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-1"><span>RSI-14</span><strong id="chk-val-rsi" class="font-mono">50</strong></div>
+              <input id="chk-sl-rsi" type="range" min="20" max="80" step="1" value="50" oninput="syncCheckerSliders()" class="w-full accent-[#0F766E]">
+            </div>
+            <div>
+              <label class="block text-[11px] mb-1">Suasana IHSG (35%)</label>
+              <select id="chk-macro-mood" class="w-full rounded-lg border border-[#E2E8F0] dark:border-[#2A2F3A] bg-white dark:bg-[#14171D] px-2 py-1 text-[11px] text-[#0F172A] dark:text-white">
+                <option value="live">IHSG Live Hari Ini</option>
+                <option value="negative">IHSG Merah / Tertekan</option>
+                <option value="neutral">IHSG Netral</option>
+                <option value="positive">IHSG Hijau / Menguat</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <button type="button" onclick="fillCheckerExample()" class="text-xs text-[#0F766E] dark:text-[#2DD4BF] hover:underline">Isi contoh berita outlier (BBCA bagus saat pasar merah)</button>
           <button type="button" onclick="runCustomNewsCheck()" id="btn-run-checker" class="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-semibold hover:bg-[#0D625B]">Analisis Berita &rarr;</button>
         </div>
       </div>
 
-      <div id="chk-result" class="hidden rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2 text-xs"></div>
+      <div id="chk-result" class="hidden space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: RADAR PASAR 1-LAYAR (WATCHLIST & LQ45) -->
+  <div id="modal-radar" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-4xl rounded-2xl bg-white dark:bg-[#14171D] border border-[#E5E7EB] dark:border-[#262B35] p-5 sm:p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-[#F1F5F9] dark:border-[#22262E] pb-3">
+        <div>
+          <h3 class="text-base font-bold text-[#0F172A] dark:text-white">&#9889; Radar Pasar Hari Ini</h3>
+          <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">Pantau kondisi harga, sentimen berita, dan peringatan clickbait banyak saham sekaligus dalam 1 layar</p>
+        </div>
+        <button onclick="closeRadarModal()" class="text-xs px-2.5 py-1 rounded-lg border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#64748B] hover:text-[#0F172A] dark:hover:text-white">Tutup</button>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div class="flex items-center gap-1 bg-[#F1F5F9] dark:bg-[#1A1E26] p-1 rounded-lg font-semibold">
+          <button type="button" onclick="loadRadar('FEATURED')" id="radar-src-featured" class="px-3 py-1 rounded-md bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm">7 Unggulan BEI</button>
+          <button type="button" onclick="loadRadar('WATCHLIST')" id="radar-src-watchlist" class="px-3 py-1 rounded-md text-[#64748B] dark:text-[#94A3B8]">Watchlist Saya</button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5" id="radar-filter-bar">
+          <button type="button" onclick="setRadarFilter('ALL')" data-rfilter="ALL" class="r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]">Semua</button>
+          <button type="button" onclick="setRadarFilter('POSITIVE')" data-rfilter="POSITIVE" class="r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#475569] dark:text-[#CBD5E1]">Cenderung Positif</button>
+          <button type="button" onclick="setRadarFilter('NEGATIVE')" data-rfilter="NEGATIVE" class="r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#475569] dark:text-[#CBD5E1]">Waspada Tekanan</button>
+          <button type="button" onclick="setRadarFilter('CLICKBAIT')" data-rfilter="CLICKBAIT" class="r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#475569] dark:text-[#CBD5E1]">Ada Clickbait</button>
+        </div>
+      </div>
+
+      <div id="radar-loading" class="hidden py-10 text-center space-y-2">
+        <div class="inline-block w-6 h-6 border-2 border-[#0F766E] border-t-transparent rounded-full animate-spin"></div>
+        <p class="text-xs text-[#64748B] dark:text-[#94A3B8]">Memindai harga &amp; berita terbaru secara paralel...</p>
+      </div>
+
+      <div id="radar-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
     </div>
   </div>
 

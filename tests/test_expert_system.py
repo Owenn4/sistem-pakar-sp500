@@ -98,3 +98,102 @@ def test_live_nlp_and_fetcher_hardening():
     bi_cluster = [a for a in dedup if "5,75" in a["headline"]][0]
     assert bi_cluster["cluster_size"] == 2
     assert "Detik Finance" in bi_cluster["also_covered_by"]
+
+
+def test_url_security_ticker_detection_and_bei_session():
+    from datetime import datetime, timezone, timedelta
+    from expert_system.indo_market import (
+        validate_public_http_url,
+        detect_ticker_from_text,
+        get_current_bei_session,
+    )
+
+    # 1. Proteksi SSRF: blokir skema non-http, localhost, dan IP privat
+    for bad in (
+        "",
+        "file:///etc/passwd",
+        "http://127.0.0.1:8000/api/rules",
+        "http://localhost/admin",
+        "http://192.168.1.1/status",
+        "http://169.254.169.254/latest/meta-data/",
+    ):
+        ok, err = validate_public_http_url(bad)
+        assert ok is False and err, f"Should reject unsafe URL: {bad}"
+
+    # 2. Deteksi emiten otomatis dari teks berita
+    assert detect_ticker_from_text("Laba bersih BBCA tumbuh solid berkat ekspansi kredit BCA") == "BBCA.JK"
+    assert detect_ticker_from_text("Bank Mandiri (BMRI) cetak rekor transaksi Livin") == "BMRI.JK"
+    assert detect_ticker_from_text("IHSG menguat 1,2% di Bursa Efek Indonesia hari ini") == "^JKSE"
+    assert detect_ticker_from_text("Cuaca cerah di akhir pekan") is None
+
+    # 3. Klasifikasi sesi jam bursa BEI (WIB)
+    wib = timezone(timedelta(hours=7))
+    assert get_current_bei_session(datetime(2026, 12, 14, 8, 15, tzinfo=wib))["code"] == "pre_market"
+    assert get_current_bei_session(datetime(2026, 12, 14, 11, 30, tzinfo=wib))["code"] == "intraday"
+    assert get_current_bei_session(datetime(2026, 12, 14, 17, 0, tzinfo=wib))["code"] == "after_hours"
+    assert get_current_bei_session(datetime(2026, 12, 13, 10, 0, tzinfo=wib))["code"] == "non_trading"
+
+
+def test_check_news_link_and_track_record_endpoints(monkeypatch):
+    from fastapi.testclient import TestClient
+    import main as app_main
+
+    # Stub harga agar unit test cepat & deterministik tanpa ketergantungan jaringan
+    def _fake_stock(tk, period="2y"):
+        code = "IHSG" if tk == "^JKSE" else tk.replace(".JK", "")
+        return {
+            "ticker": tk,
+            "code": code,
+            "name": f"Stub {code}",
+            "sector": "Perbankan",
+            "last_close": 9000.0,
+            "daily_return_pct": -1.2,
+            "last_date": "2026-12-14",
+            "ma20": 9200.0,
+            "trend": -0.0217,
+            "trend_pct": -2.17,
+            "ma20_50": -0.01,
+            "rsi14": 44.0,
+            "volatility": 0.015,
+            "history_60d": [{"date": "2026-12-14", "close": 9000.0, "return_pct": -1.2}],
+            "status": "ok",
+        }
+
+    monkeypatch.setattr(app_main, "fetch_stock_indicators", _fake_stock)
+    client = TestClient(app_main.app)
+
+    # 1. SSRF URL ditolak dengan respons bersih (ok=False)
+    r_bad = client.post("/api/check-news-link", json={"url": "http://127.0.0.1:8000/", "context_mode": "crash"})
+    assert r_bad.status_code == 200
+    assert r_bad.json()["ok"] is False
+
+    # 2. Skenario outlier: berita BBCA bagus di tengah pasar crash (65% berita ini + 35% IHSG merah)
+    r_ok = client.post(
+        "/api/check-news-link",
+        json={
+            "headline": "Laba Bersih BBCA Tumbuh Solid 12% Didukung Ekspansi Kredit",
+            "body": "PT Bank Central Asia Tbk (BBCA) membukukan pertumbuhan laba bersih kuat dengan rasio NPL rendah dan dividen menarik.",
+            "ticker": "AUTO",
+            "context_mode": "crash",
+        },
+    )
+    assert r_ok.status_code == 200
+    body = r_ok.json()
+    assert body["ok"] is True
+    assert body["ticker"] == "BBCA.JK"
+    assert body["auto_detected_ticker"] is True
+    assert body["decision"] in ("BUY", "SELL")
+    assert body["market_context"]["mode"] == "crash"
+    assert body["market_context"]["used_two_tier_65_35"] is True
+    assert body["article"]["effective_score"] > 0.0
+
+    # 3. Track record & sync status berjalan tanpa merusak dataset dasar
+    r_tr = client.get("/api/track-record?ticker=ALL&limit=10")
+    assert r_tr.status_code == 200
+    tr = r_tr.json()
+    assert tr["shown_count"] == 10
+    assert tr["last_date"] >= "2026-11-23"
+
+    r_st = client.get("/api/sync-status")
+    assert r_st.status_code == 200
+    assert "status" in r_st.json()

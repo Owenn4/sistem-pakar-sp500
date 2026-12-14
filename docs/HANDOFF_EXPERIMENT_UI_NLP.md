@@ -3,7 +3,7 @@
 > **Audience:** Developer / Teammate & AI Coding Assistant continuing work on branch `Experiment`.
 > **Branch Status:** Active on **`Experiment`** (branched from `Revisi-3` commit `02ef325`). Do **NOT** alter `Revisi-3` or `main` directly unless intentionally merging.
 > **Latest Commit Covered:** `ab5c252` (following `98d3faa` and `39c6a98`).
-> **Test Baseline:** `python -m pytest tests/test_expert_system.py -v` -> **`6 passed`**.
+> **Test Baseline:** `python -m pytest tests/test_expert_system.py -v` -> **`8 passed`**.
 
 ---
 
@@ -122,7 +122,24 @@ Sebelum melanjutkan pengembangan, penting memahami **mengapa** perubahan terbaru
 * **`templates/research.html`:** Salinan dashboard 5-tab akademik dengan tombol kembali `&larr; Tampilan Pengguna` ke `/`.
 
 ### F. `tests/test_expert_system.py`
-* Menambahkan `test_live_nlp_and_fetcher_hardening()` (total menjadi **6 tes Pytest**): menguji negasi lintas klausa (8 token & batas `'justru'`), pembobotan target vs pesaing, peredam kalimat tanya, unwrap URL Bing, dan klasterisasi duplikat lintas media.
+* Menambahkan `test_live_nlp_and_fetcher_hardening()` (6 tes) serta `test_url_security_ticker_detection_and_bei_session()` dan `test_check_news_link_and_track_record_endpoints()` (total menjadi **8 tes Pytest**): menguji negasi lintas klausa (8 token & batas `'justru'`), pembobotan target vs pesaing, peredam kalimat tanya, unwrap URL Bing, klasterisasi duplikat lintas media, proteksi URL/SSRF, deteksi emiten otomatis, sesi jam bursa BEI, endpoint `/api/check-news-link`, dan `/api/track-record`.
+
+### G. Penambahan Terbaru (Link Checker + Radar 1-Layar + Incremental Live Sync)
+* **`expert_system/indo_market.py` (+ ekspor di `__init__.py`):**
+  * `validate_public_http_url()` & `extract_article_from_url()` (validasi skema `http`/`https`, blokir IP privat/loopback/SSRF, timeout 6 detik, batas 2 MB, fallback meta description).
+  * `detect_ticker_from_text()` untuk mendeteksi kode emiten BEI dominan dari teks berita.
+  * `get_current_bei_session()` (ditambahkan juga ke `/api/market-pulse` & `/api/live-stock-analyze`).
+* **`scripts/update_dataset_live.py`:**
+  * Sinkronisasi incremental `(last_date + 1 s/d hari ini)` ke file terpisah **`data/indo_live_rolling_dataset.json`** tanpa pernah mengubah benchmark beku `data/indo_historical_2y_dataset.json`.
+  * Menyediakan `load_combined_track_record()` untuk menggabungkan rekam jejak live + ekor dataset 2 tahun.
+* **`main.py`:**
+  * Refactor pipeline live ke `_analyze_live_stock_core()`.
+  * Endpoint baru: `POST /api/radar` (pemindaian paralel hingga 10 saham), `POST /api/check-news-link` (verifikasi berita dari URL/teks + konteks pasar `live` 65/35 IHSG atau skenario `crash`/`bullish`/`custom`), `GET /api/track-record`, `POST /api/sync-latest`, dan `GET /api/sync-status`.
+* **`templates/index.html` + `static/user_app.js`:**
+  * Status sesi jam bursa BEI live di strip header.
+  * Upgrade modal **`Cek Berita / Link`** (tab Link URL vs Teks Manual, auto-deteksi saham, pemilih konteks *Pasar Live Hari Ini* / *Skenario Pasar Merah* / *Pasar Hijau* / *Slider Manual*, hasil 2 lapis).
+  * Modal baru **`⚡ Radar Pasar Hari Ini`** (7 Unggulan BEI & Watchlist Saya + filter cepat).
+  * Seksi baru **`Rekam Jejak Prediksi Terbaru`** (toggle Saham Ini vs Semua LQ45 + tombol `Perbarui s/d Hari Ini`).
 
 ---
 

@@ -7,6 +7,12 @@ let _newsFilter = "ALL";
 let _showAllNews = false;
 let _chartRange = "3M";
 let _activePts = [];
+let _checkerInputMode = "url";
+let _trackScope = "CURRENT";
+let _radarSource = "FEATURED";
+let _radarFilter = "ALL";
+let _radarItems = [];
+let _syncPollTimer = null;
 
 function _loadJsonStore(key, fallback) {
   try {
@@ -103,6 +109,22 @@ async function loadMarketPulse() {
       urEl.textContent = (upct >= 0 ? "+" : "") + upct.toFixed(2).replace(".", ",") + "%";
       urEl.className = "font-mono text-[11px] font-semibold tabular-nums " +
         (upct > 0 ? "text-[#DC2626]" : "text-[#16A34A]");
+    }
+
+    const bei = data.bei_session || {};
+    const bLbl = document.getElementById("pulse-bei-session");
+    const bDot = document.getElementById("pulse-bei-dot");
+    if (bLbl && bei.label) {
+      bLbl.textContent = bei.label;
+      if (bDot) {
+        const dotMap = {
+          green: "bg-[#16A34A]",
+          amber: "bg-[#D97706]",
+          blue: "bg-[#2563EB]",
+          muted: "bg-[#94A3B8]",
+        };
+        bDot.className = "w-2 h-2 rounded-full " + (dotMap[bei.tone] || "bg-[#94A3B8]");
+      }
     }
   } catch (e) {
     // Market pulse opsional; abaikan diam-diam jika gagal
@@ -368,6 +390,7 @@ function renderStockPage(data) {
   document.getElementById("u-news-count-title").textContent = counts.total || 0;
   renderNewsList();
   renderPopularGrid();
+  loadTrackRecord();
 }
 
 function _getSeriesForRange(stockInfo, rangeKey) {
@@ -783,6 +806,7 @@ function rateArticleFeedback(key, val) {
 function openCheckerModal() {
   const m = document.getElementById("modal-news-checker");
   if (m) m.classList.remove("hidden");
+  setCheckerInputMode(_checkerInputMode);
 }
 
 function closeCheckerModal() {
@@ -790,64 +814,419 @@ function closeCheckerModal() {
   if (m) m.classList.add("hidden");
 }
 
+function setCheckerInputMode(mode) {
+  _checkerInputMode = mode === "text" ? "text" : "url";
+  const urlPane = document.getElementById("chk-url-pane");
+  const textPane = document.getElementById("chk-text-pane");
+  const tabUrl = document.getElementById("chk-tab-url");
+  const tabText = document.getElementById("chk-tab-text");
+  if (urlPane) urlPane.classList.toggle("hidden", _checkerInputMode !== "url");
+  if (textPane) textPane.classList.toggle("hidden", _checkerInputMode !== "text");
+  if (tabUrl && tabText) {
+    const activeCls = "flex-1 py-1.5 rounded-lg bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm transition";
+    const idleCls = "flex-1 py-1.5 rounded-lg text-[#64748B] dark:text-[#94A3B8] transition";
+    tabUrl.className = _checkerInputMode === "url" ? activeCls : idleCls;
+    tabText.className = _checkerInputMode === "text" ? activeCls : idleCls;
+  }
+}
+
+function onCheckerContextChange() {
+  const mode = (document.getElementById("chk-context-mode") || {}).value || "live";
+  const panel = document.getElementById("chk-custom-sliders");
+  if (panel) panel.classList.toggle("hidden", mode !== "custom");
+}
+
+function syncCheckerSliders() {
+  const tr = Number((document.getElementById("chk-sl-trend") || {}).value || 0);
+  const rsi = Number((document.getElementById("chk-sl-rsi") || {}).value || 50);
+  const trEl = document.getElementById("chk-val-trend");
+  const rsiEl = document.getElementById("chk-val-rsi");
+  if (trEl) trEl.textContent = (tr >= 0 ? "+" : "") + tr.toFixed(1) + "%";
+  if (rsiEl) rsiEl.textContent = String(rsi);
+}
+
 function fillCheckerExample() {
-  document.getElementById("chk-headline").value = "IHSG Kebakaran dan Ambruk Terjun Bebas di Awal Perdagangan!";
-  document.getElementById("chk-body").value = "Meski judul terdengar panik, koreksi pasar sangat tipis dan wajar. Investor asing justru mencatat beli bersih pada saham perbankan berfundamental kuat dengan pertumbuhan laba solid.";
+  setCheckerInputMode("text");
+  document.getElementById("chk-url").value = "";
+  document.getElementById("chk-headline").value = "Laba Bersih BBCA Tumbuh Solid 12% Didukung Ekspansi Kredit dan Dividen Menarik";
+  document.getElementById("chk-body").value = "PT Bank Central Asia Tbk (BBCA) membukukan pertumbuhan laba bersih yang kuat disertai kualitas kredit yang terjaga dan rasio NPL rendah. Investor asing mulai melakukan akumulasi beli bersih meskipun pasar global sempat bergejolak.";
+  const tkSel = document.getElementById("chk-ticker");
+  const ctxSel = document.getElementById("chk-context-mode");
+  if (tkSel) tkSel.value = "AUTO";
+  if (ctxSel) ctxSel.value = "crash";
+  onCheckerContextChange();
 }
 
 async function runCustomNewsCheck() {
+  const urlVal = (document.getElementById("chk-url").value || "").trim();
   const h = (document.getElementById("chk-headline").value || "").trim();
   const b = (document.getElementById("chk-body").value || "").trim();
+  const tkVal = (document.getElementById("chk-ticker") || {}).value || "AUTO";
+  const ctxMode = (document.getElementById("chk-context-mode") || {}).value || "live";
   const out = document.getElementById("chk-result");
   const btn = document.getElementById("btn-run-checker");
-  if (!h) {
+
+  if (_checkerInputMode === "url" && !urlVal) {
     out.classList.remove("hidden");
-    out.innerHTML = `<span class="text-[#DC2626] font-medium">Silakan isi judul berita terlebih dahulu.</span>`;
+    out.innerHTML = `<div class="rounded-xl bg-[#FEE2E2] dark:bg-[rgba(220,38,38,0.18)] text-[#991B1B] dark:text-[#FCA5A5] p-3 font-medium">Silakan tempel tautan berita (URL) terlebih dahulu, atau pindah ke tab Teks Manual.</div>`;
     return;
   }
+  if (_checkerInputMode === "text" && !h) {
+    out.classList.remove("hidden");
+    out.innerHTML = `<div class="rounded-xl bg-[#FEE2E2] dark:bg-[rgba(220,38,38,0.18)] text-[#991B1B] dark:text-[#FCA5A5] p-3 font-medium">Silakan isi judul berita terlebih dahulu.</div>`;
+    return;
+  }
+
+  const payload = {
+    url: _checkerInputMode === "url" ? urlVal : "",
+    headline: _checkerInputMode === "text" ? h : "",
+    body: _checkerInputMode === "text" ? b : "",
+    ticker: tkVal,
+    context_mode: ctxMode,
+  };
+  if (ctxMode === "custom") {
+    payload.trend = Number((document.getElementById("chk-sl-trend") || {}).value || 0) / 100.0;
+    payload.rsi = Number((document.getElementById("chk-sl-rsi") || {}).value || 50);
+    payload.macro_mood = (document.getElementById("chk-macro-mood") || {}).value || "live";
+  }
+
   btn.disabled = true;
-  btn.textContent = "Menganalisis...";
+  btn.textContent = _checkerInputMode === "url" ? "Mengambil & menganalisis..." : "Menganalisis...";
   try {
-    const res = await fetch("/api/analyze", {
+    const res = await fetch("/api/check-news-link", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        articles: [{ headline: h, body: b, source: "Input Pengguna", scope: "TICKER_SPECIFIC" }],
-        ticker: _currentTicker,
-      }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok) throw new Error("Gagal menganalisis berita");
     const data = await res.json();
-    const art = (data.articles_analysis || [])[0];
-    if (!art) throw new Error("Hasil tidak tersedia");
+    if (!data.ok) {
+      out.classList.remove("hidden");
+      out.innerHTML = `<div class="rounded-xl bg-[#FEF3C7] dark:bg-[rgba(217,119,6,0.2)] border border-[#FDE68A] dark:border-[#92400E] p-3.5 text-[#92400E] dark:text-[#FCD34D]">${escapeHtml(data.error || "Gagal memproses tautan berita.")}</div>`;
+      return;
+    }
+
+    const art = data.article || {};
+    const ctx = data.market_context || {};
+    const u = data.user_summary || {};
+    const cmpHead = data.headline_only_comparison || {};
+
     const bucket = art.sentiment_bucket || "NEUTRAL";
     const sentLbl = bucket === "POSITIVE" ? "Positif" : bucket === "NEGATIVE" ? "Negatif" : "Netral";
     const sentCls = bucket === "POSITIVE" ? "text-[#16A34A]" : bucket === "NEGATIVE" ? "text-[#DC2626]" : "text-[#64748B]";
+
+    const badgeCls = u.badge_tone === "positive"
+      ? "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0] dark:bg-[rgba(22,163,74,0.2)] dark:text-[#86EFAC] dark:border-[#166534]"
+      : u.badge_tone === "negative"
+      ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA] dark:bg-[rgba(220,38,38,0.2)] dark:text-[#FCA5A5] dark:border-[#991B1B]"
+      : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A] dark:bg-[rgba(217,119,6,0.2)] dark:text-[#FCD34D] dark:border-[#92400E]";
+
     const trig = (art.headline_tokens || [])
       .filter((t) => Math.abs(Number(t.adjusted_score || 0)) >= 0.25)
-      .slice(0, 4)
-      .map((t) => `${escapeHtml(t.token)} (${Number(t.adjusted_score) > 0 ? "+" : "-"})`)
-      .join(", ");
+      .slice(0, 5)
+      .map((t) => {
+        const pos = Number(t.adjusted_score) > 0;
+        return `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium ${pos ? "bg-[#DCFCE7]/80 text-[#166534]" : "bg-[#FEE2E2]/80 text-[#991B1B]"}">${escapeHtml(t.token)} (${pos ? "+" : "-"})</span>`;
+      }).join(" ");
+
+    const verifBadge = art.verification_status === "CLICKBAIT_EXAGGERATED"
+      ? `<span class="px-2 py-0.5 rounded bg-[#FCE7F3] text-[#9D174D] text-[10px] font-semibold">Clickbait Lebay (20:80)</span>`
+      : art.verification_status === "DIVERGENT_CONTENT"
+      ? `<span class="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] text-[10px] font-semibold">Judul vs Isi Beda Arah (15:85)</span>`
+      : art.verification_status === "HEADLINE_ONLY"
+      ? `<span class="px-2 py-0.5 rounded bg-[#F1F5F9] text-[#475569] text-[10px] font-semibold">Hanya Judul</span>`
+      : `<span class="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">Terkonfirmasi Isi (35:65)</span>`;
+
+    const diffDecisionNote = cmpHead.decision && cmpHead.decision !== data.decision
+      ? `<div class="rounded-lg bg-[#F0FDFA] dark:bg-[rgba(15,118,110,0.18)] border border-[#CCFBF1] dark:border-[#115E59] px-3 py-2 text-[11px] text-[#0F766E] dark:text-[#5EEAD4]">
+           <strong>Perbedaan penting:</strong> Jika hanya membaca judul, hasilnya <strong>${escapeHtml(cmpHead.decision)}</strong>. Setelah membaca isi lengkap &amp; konteks pasar, berubah menjadi <strong>${escapeHtml(data.decision)}</strong>.
+         </div>`
+      : "";
 
     out.classList.remove("hidden");
     out.innerHTML = `
-      <div class="flex items-center justify-between">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="font-bold text-sm ${sentCls}">${sentLbl}</span>
-          <span class="px-2 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-semibold">${escapeHtml(art.news_kind_label || "Fakta / Kejadian")}</span>
-          ${art.is_clickbait_filtered ? `<span class="px-2 py-0.5 rounded bg-[#FCE7F3] text-[#9D174D] text-[10px] font-semibold">Judul Lebay · Fokus ke Isi</span>` : `<span class="px-2 py-0.5 rounded bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">Judul Sesuai Isi</span>`}
+      <!-- LAPISAN 1: KEJUJURAN BERITA MURNI -->
+      <div class="rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] uppercase font-bold tracking-wider text-[#64748B]">1. Analisis Berita</span>
+            <span class="font-bold text-sm ${sentCls}">&bull; ${sentLbl}</span>
+            <span class="px-2 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[10px] font-semibold">${escapeHtml(art.news_kind_label || "Fakta / Kejadian")}</span>
+            ${verifBadge}
+          </div>
+          <span class="font-mono font-bold text-sm ${sentCls} shrink-0">${Number(art.impact_score_10 || 5).toFixed(1)} / 10</span>
         </div>
-        <span class="font-mono font-bold text-sm ${sentCls}">${Number(art.impact_score_10 || 5).toFixed(1)} / 10</span>
+        <div class="font-semibold text-[#0F172A] dark:text-white leading-snug">${escapeHtml(art.headline || "-")}</div>
+        <div class="flex flex-wrap items-center gap-3 text-[11px] font-mono text-[#64748B]">
+          <span>Skor Judul: <strong>${Number(art.headline_score || 0) >= 0 ? "+" : ""}${Number(art.headline_score || 0).toFixed(2)}</strong></span>
+          <span>Skor Isi: <strong>${Number(art.body_score || 0) >= 0 ? "+" : ""}${Number(art.body_score || 0).toFixed(2)}</strong></span>
+          <span>Efektif: <strong>${Number(art.effective_score || 0) >= 0 ? "+" : ""}${Number(art.effective_score || 0).toFixed(2)}</strong></span>
+        </div>
+        <p class="text-[#334155] dark:text-[#CBD5E1] leading-relaxed">${escapeHtml(art.impact_summary || art.verification_explanation || "-")}</p>
+        ${trig ? `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] text-[#64748B] mr-1">Kata kunci:</span>${trig}</div>` : ""}
+        ${data.used_meta_fallback ? `<div class="text-[10px] text-[#92400E] dark:text-[#FCD34D]">Catatan: Halaman portal membatasi paragraf penuh, sehingga sistem memakai ringkasan meta artikel.</div>` : ""}
       </div>
-      <p class="text-[#334155] dark:text-[#CBD5E1] leading-relaxed">${escapeHtml(art.impact_summary || "-")}</p>
-      ${trig ? `<div class="text-[11px] text-[#64748B]">Kata kunci pemicu di judul: <strong>${trig}</strong></div>` : ""}
+
+      <!-- LAPISAN 2: DAMPAK PADA SAHAM & KONTEKS PASAR IHSG -->
+      <div class="rounded-xl bg-white dark:bg-[#14171D] border border-[#E2E8F0] dark:border-[#262B35] p-4 space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-[10px] uppercase font-bold tracking-wider text-[#64748B]">
+              2. Dampak ke Saham ${escapeHtml(data.code)} ${data.auto_detected_ticker ? "(Terdeteksi Otomatis)" : ""} &bull; ${escapeHtml(ctx.label || "-")}
+            </div>
+            <div class="text-sm font-bold text-[#0F172A] dark:text-white mt-0.5">
+              ${escapeHtml(u.signal_label || data.decision)} <span class="font-normal text-xs text-[#64748B]">(Keyakinan ${Number(u.confidence_pct || 0)}%)</span>
+            </div>
+          </div>
+          <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold border ${badgeCls}">${escapeHtml(u.overall_badge || "-")}</span>
+        </div>
+
+        <p class="text-[11px] text-[#475569] dark:text-[#94A3B8] leading-relaxed">${escapeHtml(ctx.description || "-")}</p>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono bg-[#F8FAFC] dark:bg-[#181C24] rounded-lg p-2.5 border border-[#F1F5F9] dark:border-[#242936]">
+          <div><span class="text-[10px] text-[#64748B] block">Jarak MA-20</span><strong>${Number(ctx.trend_pct || 0) >= 0 ? "+" : ""}${Number(ctx.trend_pct || 0).toFixed(1)}%</strong></div>
+          <div><span class="text-[10px] text-[#64748B] block">RSI-14</span><strong>${Number(ctx.rsi14 || 50).toFixed(0)}</strong></div>
+          <div><span class="text-[10px] text-[#64748B] block">Agregasi</span><strong>${ctx.used_two_tier_65_35 ? "65% Ini + 35% IHSG" : "100% Berita Ini"}</strong></div>
+          <div><span class="text-[10px] text-[#64748B] block">IHSG Live</span><strong>${fmtIdNumber(ctx.ihsg_price || 0, 0)} (${Number(ctx.ihsg_return_pct || 0) >= 0 ? "+" : ""}${Number(ctx.ihsg_return_pct || 0).toFixed(2)}%)</strong></div>
+        </div>
+
+        ${diffDecisionNote}
+      </div>
     `;
   } catch (e) {
     out.classList.remove("hidden");
-    out.innerHTML = `<span class="text-[#DC2626]">Gagal memproses berita. Silakan coba lagi.</span>`;
+    out.innerHTML = `<div class="rounded-xl bg-[#FEE2E2] text-[#991B1B] p-3">Gagal memproses berita. Silakan coba lagi.</div>`;
   } finally {
     btn.disabled = false;
     btn.textContent = "Analisis Berita →";
+  }
+}
+
+/* ==================== RADAR PASAR 1-LAYAR ==================== */
+function openRadarModal() {
+  const m = document.getElementById("modal-radar");
+  if (m) m.classList.remove("hidden");
+  loadRadar(_radarSource);
+}
+
+function closeRadarModal() {
+  const m = document.getElementById("modal-radar");
+  if (m) m.classList.add("hidden");
+}
+
+function setRadarFilter(f) {
+  _radarFilter = f || "ALL";
+  document.querySelectorAll(".r-filter-btn").forEach((btn) => {
+    const active = btn.getAttribute("data-rfilter") === _radarFilter;
+    btn.className = active
+      ? "r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#0F172A] text-white dark:bg-white dark:text-[#0F172A]"
+      : "r-filter-btn px-2.5 py-1 rounded-full text-[11px] font-medium bg-white dark:bg-[#181B22] border border-[#E2E8F0] dark:border-[#2A2F3A] text-[#475569] dark:text-[#CBD5E1]";
+  });
+  renderRadarGrid();
+}
+
+async function loadRadar(sourceKey) {
+  _radarSource = sourceKey === "WATCHLIST" ? "WATCHLIST" : "FEATURED";
+  const bFeat = document.getElementById("radar-src-featured");
+  const bWatch = document.getElementById("radar-src-watchlist");
+  const actCls = "px-3 py-1 rounded-md bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm";
+  const idleCls = "px-3 py-1 rounded-md text-[#64748B] dark:text-[#94A3B8]";
+  if (bFeat) bFeat.className = _radarSource === "FEATURED" ? actCls : idleCls;
+  if (bWatch) bWatch.className = _radarSource === "WATCHLIST" ? actCls : idleCls;
+
+  const grid = document.getElementById("radar-grid");
+  const loading = document.getElementById("radar-loading");
+  if (_radarSource === "WATCHLIST" && !_watchlist.length) {
+    if (grid) grid.innerHTML = `<div class="col-span-full text-center py-8 text-[#64748B]">Watchlist Anda masih kosong. Klik tombol <strong>☆ Pantau</strong> pada saham favorit terlebih dahulu.</div>`;
+    return;
+  }
+
+  if (loading) loading.classList.remove("hidden");
+  if (grid) grid.innerHTML = "";
+  try {
+    const body = _radarSource === "WATCHLIST" ? { tickers: _watchlist, max_articles: 8 } : { max_articles: 8 };
+    const res = await fetch("/api/radar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("Gagal memuat radar");
+    const data = await res.json();
+    _radarItems = data.items || [];
+    renderRadarGrid();
+  } catch (e) {
+    if (grid) grid.innerHTML = `<div class="col-span-full text-center py-6 text-[#DC2626]">Gagal memindai radar pasar. Silakan coba lagi.</div>`;
+  } finally {
+    if (loading) loading.classList.add("hidden");
+  }
+}
+
+function renderRadarGrid() {
+  const grid = document.getElementById("radar-grid");
+  if (!grid) return;
+  const rows = _radarItems.filter((it) => {
+    if (_radarFilter === "POSITIVE") return it.badge_tone === "positive";
+    if (_radarFilter === "NEGATIVE") return it.badge_tone === "negative";
+    if (_radarFilter === "CLICKBAIT") return Number(it.clickbait_filtered || 0) > 0;
+    return true;
+  });
+
+  if (!rows.length) {
+    grid.innerHTML = `<div class="col-span-full text-center py-8 text-[#64748B]">Tidak ada saham pada filter radar ini.</div>`;
+    return;
+  }
+
+  grid.innerHTML = rows.map((it) => {
+    const ret = Number(it.daily_return_pct || 0);
+    const retCls = ret >= 0 ? "text-[#16A34A]" : "text-[#DC2626]";
+    const badgeCls = it.badge_tone === "positive"
+      ? "bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]"
+      : it.badge_tone === "negative"
+      ? "bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]"
+      : "bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]";
+    const cbPill = Number(it.clickbait_filtered || 0) > 0
+      ? `<span class="px-1.5 py-0.5 rounded bg-[#FCE7F3] text-[#9D174D] text-[10px] font-semibold">${it.clickbait_filtered} Clickbait</span>`
+      : `<span class="px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#1E222A] text-[#64748B] text-[10px]">Berita Bersih</span>`;
+
+    return `
+      <div onclick="closeRadarModal(); loadStockPage('${escapeHtml(it.ticker)}')" class="cursor-pointer rounded-xl bg-[#F8FAFC] dark:bg-[#181C24] border border-[#E2E8F0] dark:border-[#262B35] p-3.5 space-y-2 hover:border-[#0F766E] transition">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="font-bold text-sm text-[#0F172A] dark:text-white">${escapeHtml(it.code)}</div>
+            <div class="text-[11px] text-[#64748B] truncate max-w-[140px]">${escapeHtml(it.name)}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold border ${badgeCls} shrink-0">${escapeHtml(it.overall_badge)}</span>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <span class="font-mono font-bold text-sm text-[#0F172A] dark:text-white">${fmtPrice(it.last_close, it.ticker)}</span>
+          <span class="font-mono text-xs font-semibold ${retCls}">${ret >= 0 ? "+" : ""}${ret.toFixed(2).replace(".", ",")}%</span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#94A3B8] pt-1 border-t border-[#E2E8F0] dark:border-[#262B35]">
+          <span>Keyakinan <strong>${Number(it.confidence_pct || 0)}%</strong> (${escapeHtml(it.decision)})</span>
+          ${cbPill}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+/* ==================== REKAM JEJAK PREDIKSI & LIVE SYNC ==================== */
+function setTrackRecordScope(scope) {
+  _trackScope = scope === "ALL" ? "ALL" : "CURRENT";
+  const bCur = document.getElementById("tr-scope-current");
+  const bAll = document.getElementById("tr-scope-all");
+  const actCls = "px-2.5 py-0.5 rounded bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm";
+  const idleCls = "px-2.5 py-0.5 rounded text-[#64748B] dark:text-[#94A3B8]";
+  if (bCur) bCur.className = _trackScope === "CURRENT" ? actCls : idleCls;
+  if (bAll) bAll.className = _trackScope === "ALL" ? actCls : idleCls;
+  loadTrackRecord();
+}
+
+async function loadTrackRecord() {
+  const listEl = document.getElementById("u-tr-list");
+  if (!listEl) return;
+  const tkParam = _trackScope === "ALL" ? "ALL" : _currentTicker;
+  try {
+    const res = await fetch(`/api/track-record?ticker=${encodeURIComponent(tkParam)}&limit=10`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const metaEl = document.getElementById("u-tr-meta");
+    const accEl = document.getElementById("u-tr-acc");
+    const retEl = document.getElementById("u-tr-ret");
+    const lastEl = document.getElementById("u-tr-last");
+
+    const rows = data.records || [];
+    if (accEl) accEl.textContent = rows.length ? `${Number(data.recent_accuracy_pct || 0).toFixed(1).replace(".", ",")}% (${data.recent_correct}/${rows.length})` : "-";
+    if (retEl) {
+      const rVal = Number(data.avg_buy_next_return_pct || 0);
+      retEl.textContent = rows.length ? `${rVal >= 0 ? "+" : ""}${rVal.toFixed(2).replace(".", ",")}%` : "-";
+      retEl.className = "text-base font-bold font-mono tabular-nums mt-0.5 " + (rVal >= 0 ? "text-[#16A34A]" : "text-[#DC2626]");
+    }
+    if (lastEl) lastEl.textContent = data.last_date || "-";
+    if (metaEl) {
+      const rollTxt = data.rolling_samples > 0
+        ? `Termasuk ${data.rolling_samples} hari terbaru hasil sinkronisasi live (${data.rolling_updated_at_wib || "baru saja"}).`
+        : "Menampilkan ekor evaluasi terbaru; klik 'Perbarui s/d Hari Ini' untuk menarik hari bursa setelah dataset dasar.";
+      metaEl.textContent = rollTxt;
+    }
+
+    if (!rows.length) {
+      listEl.innerHTML = `<div class="py-4 text-center text-[#64748B]">Belum ada riwayat evaluasi untuk saham ini (hanya 7 instrumen utama BEI yang tercatat otomatis). Pilih tab <strong>Semua LQ45</strong> untuk melihat rekam jejak utama.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = rows.map((r) => {
+      const ret = Number(r.next_return_pct || 0);
+      const retCls = ret >= 0 ? "text-[#16A34A]" : "text-[#DC2626]";
+      const sigCls = r.predicted_full === "BUY"
+        ? "bg-[#DCFCE7] text-[#166534] dark:bg-[rgba(22,163,74,0.2)] dark:text-[#86EFAC]"
+        : "bg-[#FEE2E2] text-[#991B1B] dark:bg-[rgba(220,38,38,0.2)] dark:text-[#FCA5A5]";
+      const okBadge = r.correct_full
+        ? `<span class="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-semibold">&#10003; Tepat</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-[#1E222A] text-[#64748B] text-[10px] font-semibold">&times; Meleset</span>`;
+      const livePill = r.source_split === "live_rolling"
+        ? `<span class="px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0369A1] text-[9px] font-bold uppercase">Live</span>`
+        : "";
+      return `
+        <div class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-mono font-bold text-[#0F172A] dark:text-white">${escapeHtml(r.code)}</span>
+              <span class="font-mono text-[11px] text-[#64748B]">${escapeHtml(r.date)}</span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${sigCls}">${escapeHtml(r.predicted_full)}</span>
+              ${livePill}
+            </div>
+            <div class="text-[11px] text-[#64748B] dark:text-[#94A3B8] truncate mt-0.5">${escapeHtml(r.top_headline || "-")}</div>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="font-mono text-xs font-semibold ${retCls}">Besok: ${ret >= 0 ? "+" : ""}${ret.toFixed(2).replace(".", ",")}%</span>
+            ${okBadge}
+          </div>
+        </div>
+      `;
+    }).join("");
+  } catch (e) {
+    // Abaikan diam-diam jika gagal
+  }
+}
+
+async function triggerLiveDatasetSync() {
+  const btn = document.getElementById("btn-sync-latest");
+  const banner = document.getElementById("u-tr-sync-banner");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Menyinkronkan...";
+  }
+  if (banner) {
+    banner.textContent = "Menarik harga & berita terbaru sejak tanggal terakhir dataset...";
+    banner.classList.remove("hidden");
+  }
+  try {
+    await fetch("/api/sync-latest", { method: "POST" });
+    if (_syncPollTimer) clearInterval(_syncPollTimer);
+    _syncPollTimer = setInterval(async () => {
+      try {
+        const res = await fetch("/api/sync-status");
+        if (!res.ok) return;
+        const st = await res.json();
+        if (banner && st.progress) banner.textContent = st.progress;
+        if (st.status !== "running") {
+          clearInterval(_syncPollTimer);
+          _syncPollTimer = null;
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = "&#8635; Perbarui s/d Hari Ini";
+          }
+          loadTrackRecord();
+        }
+      } catch (e) {}
+    }, 2000);
+  } catch (e) {
+    if (banner) banner.textContent = "Gagal memulai sinkronisasi.";
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = "&#8635; Perbarui s/d Hari Ini";
+    }
   }
 }
 
