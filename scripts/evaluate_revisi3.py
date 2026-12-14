@@ -168,20 +168,7 @@ def rule_precision(records, cache, idxs) -> Dict[str, Tuple[int, int]]:
     return {rid: (v[0], v[1]) for rid, v in stats.items()}
 
 
-def calibrate(stats: Dict[str, Tuple[int, int]], scheme: str) -> Dict[str, float]:
-    out: Dict[str, float] = {}
-    for rid, (n, k) in stats.items():
-        p = (k + LAPLACE_K * 0.5) / (n + LAPLACE_K)
-        if scheme == "laplace_pos":
-            cf = min(0.85, max(0.35, p))
-        elif scheme == "signed":
-            cf = 2.0 * (p - 0.5)
-        elif scheme == "drop":
-            cf = max(0.0, 2.0 * (p - 0.5))
-        else:
-            raise ValueError(scheme)
-        out[rid] = round(cf, 2)
-    return out
+x
 
 
 def predict(cache, idxs, cfs, gates, variant="full") -> List[Tuple[str, Dict[str, float], list, dict]]:
