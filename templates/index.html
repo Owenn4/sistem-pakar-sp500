@@ -23,7 +23,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/styles.css?v=20261215-2">
+  <link rel="stylesheet" href="/static/styles.css?v=20261215-3">
 </head>
 <body class="ps-retail min-h-[100dvh] bg-[#F7F9FC] dark:bg-[#000000] text-[#111827] dark:text-[#F5F5F5] font-sans antialiased">
 
@@ -426,12 +426,14 @@
       </div>
 
       <!-- Mode Input: Link URL vs Teks Manual -->
-      <div class="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-[#1A1E26] p-1 rounded-xl text-xs font-semibold">
-        <button type="button" onclick="setCheckerInputMode('url')" id="chk-tab-url" class="inline-flex flex-1 items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm transition">
-          &#128279; Tempel Link Berita (URL)
+      <div class="flex items-center gap-1.5 bg-[#F1F5F9] dark:bg-[#171717] p-1 rounded-xl text-xs font-semibold">
+        <button type="button" onclick="setCheckerInputMode('url')" id="chk-tab-url" class="inline-flex flex-1 items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm transition">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+          <span>Tempel Link Berita (URL)</span>
         </button>
-        <button type="button" onclick="setCheckerInputMode('text')" id="chk-tab-text" class="inline-flex flex-1 items-center justify-center gap-1.5 py-1.5 rounded-lg text-[#64748B] dark:text-[#94A3B8] transition">
-          &#128221; Tempel Teks Manual
+        <button type="button" onclick="setCheckerInputMode('text')" id="chk-tab-text" class="inline-flex flex-1 items-center justify-center gap-1.5 py-1.5 rounded-lg text-[#64748B] dark:text-[#999999] transition">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+          <span>Tempel Teks Manual</span>
         </button>
       </div>
 
@@ -591,6 +593,6 @@
     </div>
   </div>
 
-  <script src="/static/user_app.js?v=20261215-2"></script>
+  <script src="/static/user_app.js?v=20261215-3"></script>
 </body>
 </html>
