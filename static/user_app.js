@@ -828,8 +828,8 @@ function setCheckerInputMode(mode) {
   if (urlPane) urlPane.classList.toggle("hidden", _checkerInputMode !== "url");
   if (textPane) textPane.classList.toggle("hidden", _checkerInputMode !== "text");
   if (tabUrl && tabText) {
-    const activeCls = "flex-1 py-1.5 rounded-lg bg-white dark:bg-[#262626] text-[#0F172A] dark:text-white shadow-sm transition";
-    const idleCls = "flex-1 py-1.5 rounded-lg text-[#64748B] dark:text-[#999999] transition";
+    const activeCls = "inline-flex flex-1 items-center justify-center gap-1.5 py-1.5 rounded-lg bg-white dark:bg-[#262A34] text-[#0F172A] dark:text-white shadow-sm transition";
+    const idleCls = "inline-flex flex-1 items-center justify-center gap-1.5 py-1.5 rounded-lg text-[#64748B] dark:text-[#94A3B8] transition";
     tabUrl.className = _checkerInputMode === "url" ? activeCls : idleCls;
     tabText.className = _checkerInputMode === "text" ? activeCls : idleCls;
   }
